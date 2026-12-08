@@ -122,3 +122,6 @@ python -m bank_marketing.<modulo>
 ```bash
 PYTHONPATH=src python -m bank_marketing.<modulo>
 ```
+
+## Notas de entorno (Semana 1)
+- Rutas centralizadas en `src/bank_marketing/config.py`.
