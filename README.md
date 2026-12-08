@@ -1,127 +1,169 @@
 # Bank Marketing Analytics
 
-Proyecto de análisis de datos bancarios desarrollado con **Python** y **Pandas** mediante scripts reproducibles para evaluar y optimizar campañas de marketing directo en el sector financiero.
+Proyecto de analítica de negocio para la evaluación y optimización de campañas de marketing directo (llamadas telefónicas) en banca minorista, enfocado en maximizar la conversión de **depósitos a plazo** mediante un enfoque reproducible en Python.
+
+> **Estado del proyecto:** Fase inicial de configuración (*scaffolding*). Actualmente el repositorio cuenta con la estructura base, configuración de rutas y pruebas de verificación del entorno (*smoke tests*); todavía no incluye pipeline de datos, scripts de análisis ni resultados generados.
 
 ---
 
-## 1. Objetivo de negocio
+## 1. Problema de negocio y objetivos
 
-Las campañas de marketing bancario (por ejemplo, la promoción de depósitos a plazo u otros productos de ahorro e inversión) requieren equilibrar el coste operativo de contactar clientes con la tasa de conversión obtenida.
+En banca minorista, las campañas de comercialización telefónica de depósitos a plazo implican costes directos relevantes —tiempo de agentes, infraestructura de *contact center* y riesgo de fatiga comercial en la cartera de clientes— frente a tasas de suscripción habitualmente reducidas. Ejecutar contactos masivos sin priorización degrada el retorno sobre la inversión comercial y empeora la experiencia del cliente.
 
-Este proyecto tiene como objetivo transformar datos históricos de campañas en información accionable para responder preguntas clave de negocio:
+Desde una perspectiva de consultoría en servicios financieros, este proyecto busca sentar las bases analíticas para transformar el histórico de campañas de telemarketing en decisiones comerciales accionables.
 
-- **Perfil de conversión:** ¿Qué segmentos de clientes (edad, ocupación, situación financiera, historial de contacto) presentan mayor propensión a contratar el producto?
-- **Eficiencia de campañas:** ¿Cuántos contactos son óptimos antes de generar rendimientos decrecientes o fatiga en el cliente?
-- **Canales y temporalidad:** ¿Qué canales de comunicación y periodos del año ofrecen mejor tasa de respuesta?
+### Objetivos principales
 
-### KPIs principales
+- **Identificar perfiles con mayor propensión a la suscripción:** comprender qué atributos sociodemográficos, bancarios y de historial previo se asocian con una mayor contratación de depósitos a plazo.
+- **Evaluar la eficiencia del esfuerzo comercial:** analizar la relación entre el número de contactos realizados por cliente, la cadencia de contacto y el resultado de la campaña para reducir intentos improductivos.
+- **Optimizar canales y estacionalidad:** examinar el desempeño según el canal de contacto telefónico y el momento del año para orientar la asignación de capacidad del *contact center*.
+- **Establecer una base técnica reproducible y auditable:** estructurar el código bajo buenas prácticas de ingeniería de datos que permitan evolucionar desde análisis exploratorio local hacia persistencia relacional y entregables ejecutivos.
 
-- **Tasa de conversión global y por segmento** (`suscripciones / total de clientes contactados`).
-- **Promedio de contactos por conversión** (eficiencia operativa de la campaña).
-- **Distribución de conversión por canal y mes** (priorización de recursos comerciales).
+### Preguntas clave de negocio (alcance analítico)
+
+- ¿Qué segmentos de clientes conviene priorizar en futuras campañas de captación de pasivo?
+- ¿A partir de qué volumen de contactos por cliente disminuyen las probabilidades de conversión?
+- ¿Cómo influye el historial de campañas anteriores en la respuesta actual del cliente?
 
 ---
 
-## 2. Arquitectura del proyecto
+## 2. Dataset y nota de privacidad
 
-El repositorio sigue un **`src`-layout** basado en scripts reproducibles, separando estrictamente los datos originales, la lógica de transformación/análisis y las pruebas automatizadas:
+### Fuente de datos
+
+El proyecto utilizará el conjunto de datos público **UCI Bank Marketing**, disponible en el repositorio de Machine Learning de la Universidad de California en Irvine:
+
+- **Referencia oficial:** [UCI Machine Learning Repository — Bank Marketing](https://archive.ics.uci.edu/dataset/222/bank+marketing)
+
+Este dataset recoge registros históricos de campañas de marketing directo realizadas mediante llamadas telefónicas por una entidad bancaria portuguesa con el objetivo de comercializar suscripciones a depósitos a plazo.
+
+### Nota de privacidad y gobierno de datos
+
+- **Datos exclusivamente públicos:** el proyecto trabaja únicamente con un dataset público de referencia académica y analítica. No contiene datos propietarios, secretos comerciales ni información confidencial de clientes reales de ninguna entidad actual.
+- **Sin datos personales identificables (PII):** el conjunto de datos no incluye nombres, documentos de identidad, números de cuenta ni teléfonos que permitan identificar directamente a personas físicas.
+- **Exclusión del control de versiones:** conforme a las reglas definidas en `.gitignore`, los archivos de datos locales colocados en `data/raw/` y `data/processed/`, así como las variables de entorno sensibles (`.env`), quedan excluidos de Git para mantener buenas prácticas de seguridad y gestión de repositorios desde el inicio.
+
+---
+
+## 3. Arquitectura y stack tecnológico
+
+El repositorio adopta una estructura de paquete Python en formato **`src`-layout** orientada a la reproducibilidad, la separación de responsabilidades y la trazabilidad entre datos de entrada, transformaciones, análisis y pruebas.
+
+### Stack tecnológico actual (configurado en `requirements.txt`)
+
+- **Lenguaje:** Python (recomendado 3.10 o superior).
+- **Manipulación y análisis de datos:** `pandas` (`>=2.2.0`), `numpy` (`>=1.26.0`).
+- **Visualización:** `matplotlib` (`>=3.8.0`), `seaborn` (`>=0.13.0`).
+- **Gestión de configuración:** `python-dotenv` (`>=1.0.0`) y rutas centralizadas en `src/bank_marketing/config.py`.
+- **Calidad y pruebas:** `pytest` (`>=8.0.0`), configurado mediante `pytest.ini`.
+
+### Arquitectura objetivo (fases posteriores)
+
+En iteraciones futuras, la arquitectura prevé evolucionar desde el procesamiento local en archivos hacia una capa analítica persistente:
+
+- **Base de datos relacional:** incorporación de **PostgreSQL** (con despliegue gestionado en **Neon**) para almacenar datos depurados, modelos analíticos orientados a consulta SQL y trazabilidad de ejecuciones.
+- **Separación por capas:** ingesta y validación (`src/bank_marketing/data/`), cálculo analítico y generación de entregables (`src/bank_marketing/analysis/`), y pruebas automatizadas (`tests/`).
+
+> Actualmente la integración con PostgreSQL/Neon y los módulos de ingesta y análisis aún no están implementados; forman parte de la hoja de ruta técnica del proyecto.
+
+---
+
+## 4. Estructura actual del repositorio
+
+La siguiente estructura refleja exactamente los directorios y archivos existentes en el repositorio:
 
 ```text
 bank-marketing-analytics/
-├── .gitignore                        # Ignora entornos virtuales, .env, caché y datos pesados
-├── pytest.ini                        # Configuración de pytest (pythonpath = src)
+├── .gitignore                        # Exclusión de entornos virtuales, .env, caché y archivos de datos
+├── pytest.ini                        # Configuración de pytest (pythonpath = src, testpaths = tests)
 ├── README.md                         # Documentación principal del proyecto
-├── requirements.txt                  # Dependencias Python del proyecto
+├── requirements.txt                  # Dependencias base de Python
 ├── data/
-│   ├── raw/                          # Datos originales e inmutables (no versionados en Git)
-│   └── processed/                    # Datasets limpios y listos para análisis (no versionados)
+│   ├── raw/
+│   │   └── .gitkeep                  # Destino previsto para archivos originales sin modificar
+│   └── processed/
+│       └── .gitkeep                  # Destino previsto para datos depurados en fases posteriores
 ├── reports/
-│   └── figures/                      # Gráficas y entregables generados por scripts
+│   └── figures/
+│       └── .gitkeep                  # Destino previsto para gráficos y entregables visuales
 ├── src/
 │   └── bank_marketing/
-│       ├── __init__.py
-│       ├── config.py                 # Rutas base y configuración centralizada
-│       ├── data/                     # Carga, validación y limpieza de datos con Pandas
-│       │   └── __init__.py
-│       └── analysis/                 # Métricas, segmentación y generación de reportes
-│           └── __init__.py
+│       ├── __init__.py               # Metadatos del paquete (__version__ = "0.1.0")
+│       ├── config.py                 # Rutas base centralizadas (data/raw, data/processed, reports/figures)
+│       ├── data/
+│       │   └── __init__.py           # Espacio reservado para módulos de carga, validación y limpieza
+│       └── analysis/
+│           └── __init__.py           # Espacio reservado para métricas, segmentación y análisis
 └── tests/
     ├── __init__.py
-    └── test_smoke.py                 # Pruebas iniciales de verificación del entorno
+    └── test_smoke.py                 # Pruebas iniciales de verificación del paquete y directorios
 ```
-
-### Flujo de datos
-
-1. **Ingesta (`data/raw/`)**: Los datasets originales se depositan aquí sin modificaciones manuales para garantizar trazabilidad.
-2. **Procesamiento (`src/bank_marketing/data/`)**: Scripts reproducibles con Pandas que validan esquemas, limpian valores nulos/atípicos y generan datasets normalizados en `data/processed/`.
-3. **Análisis y reporte (`src/bank_marketing/analysis/`)**: Cálculo de KPIs, segmentaciones y exportación de resultados/gráficas en `reports/figures/`.
-4. **Verificación (`tests/`)**: Pruebas unitarias con `pytest` para validar transformaciones y métricas críticas.
 
 ---
 
-## 3. Cómo ejecutar el proyecto
+## 5. Estado actual e instrucciones de ejecución
+
+### Estado actual
+
+El proyecto se encuentra en **fase inicial de configuración**:
+
+- La estructura de carpetas, la configuración centralizada de rutas (`src/bank_marketing/config.py`) y las pruebas básicas de humo (`tests/test_smoke.py`) están operativas.
+- **Aún no existe** un pipeline de ingesta/procesamiento ejecutable, scripts de análisis de negocio, integración con base de datos ni resultados o visualizaciones generadas.
+- Los directorios `data/raw/`, `data/processed/` y `reports/figures/` están vacíos (salvo por los archivos `.gitkeep`).
 
 ### Prerrequisitos
 
 - Python 3.10 o superior
 - Git
 
-### 1. Clonar el repositorio
+### Configuración local y verificación del entorno
 
-```bash
-git clone <url-del-repositorio>
-cd bank-marketing-analytics
-```
+1. **Clonar el repositorio:**
 
-### 2. Crear y activar el entorno virtual
+   ```bash
+   git clone <url-del-repositorio>
+   cd bank-marketing-analytics
+   ```
 
-**Windows (PowerShell):**
+2. **Crear y activar el entorno virtual:**
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
+   **Windows (PowerShell):**
 
-**Linux / macOS:**
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
+   **Linux / macOS:**
 
-### 3. Instalar dependencias
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
 
-```bash
-pip install --upgrade pip
-pip install -r requirements.txt
-```
+3. **Instalar las dependencias base:**
 
-### 4. Preparar los datos de entrada
+   ```bash
+   pip install --upgrade pip
+   pip install -r requirements.txt
+   ```
 
-Coloca los archivos de datos originales (por ejemplo, `bank-additional-full.csv`) dentro de `data/raw/`. Estos archivos son ignorados automáticamente por Git.
+4. **Ejecutar las pruebas de verificación actuales (*smoke tests*):**
 
-### 5. Ejecutar pruebas y scripts
+   ```bash
+   pytest
+   ```
 
-Para verificar que la estructura y las pruebas unitarias funcionan correctamente:
+   Este comando ejecuta `tests/test_smoke.py` y valida que el paquete `bank_marketing` se importa correctamente y que existen los directorios configurados en `src/bank_marketing/config.py`.
 
-```bash
-pytest
-```
+---
 
-Para ejecutar scripts del paquete desde la raíz del proyecto:
+## 6. Próximos pasos
 
-**Windows (PowerShell):**
+La evolución planificada del proyecto sigue una hoja de ruta incremental:
 
-```powershell
-$env:PYTHONPATH="src"
-python -m bank_marketing.<modulo>
-```
-
-**Linux / macOS:**
-
-```bash
-PYTHONPATH=src python -m bank_marketing.<modulo>
-```
-
-## Notas de entorno (Semana 1)
-- Rutas centralizadas en `src/bank_marketing/config.py`.
+1. **Ingesta y validación de datos (`src/bank_marketing/data/`):** definir la descarga/carga controlada del dataset UCI Bank Marketing en `data/raw/`, validación de esquema, control de calidad de datos y generación de datasets procesados en `data/processed/`.
+2. **Análisis exploratorio y segmentación comercial (`src/bank_marketing/analysis/`):** construir módulos reproducibles para calcular tasas de conversión, analizar eficiencia por número de contactos, canales y estacionalidad, y detectar segmentos prioritarios.
+3. **Generación de entregables ejecutivos (`reports/figures/`):** producir visualizaciones y resúmenes orientados a dirección comercial y equipos de marketing bancario.
+4. **Persistencia analítica con PostgreSQL / Neon:** diseñar el esquema relacional, incorporar scripts de carga a base de datos y documentar consultas SQL de seguimiento de campañas.
+5. **Ampliación de pruebas automatizadas (`tests/`):** incorporar pruebas unitarias para reglas de limpieza, validaciones de calidad y cálculos de negocio a medida que se implemente el pipeline.
