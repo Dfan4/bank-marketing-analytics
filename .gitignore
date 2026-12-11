@@ -36,6 +36,7 @@ data/processed/*
 !data/processed/.gitkeep
 reports/figures/*
 !reports/figures/.gitkeep
+!reports/figures/*.png
 
 *.csv
 *.tsv
