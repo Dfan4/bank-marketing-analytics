@@ -9,5 +9,8 @@ seaborn>=0.13.0
 # Configuración y utilidades
 python-dotenv>=1.0.0
 
+# Base de datos (PostgreSQL / Neon)
+pg8000>=1.31.0
+
 # Pruebas y calidad de código
 pytest>=8.0.0
