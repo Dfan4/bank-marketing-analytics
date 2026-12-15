@@ -15,6 +15,9 @@ PROCESSED_DATA_DIR = DATA_DIR / "processed"
 REPORTS_DIR = PROJECT_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
 
+SQL_DIR = PROJECT_ROOT / "sql"
+SCHEMA_SQL_FILE = SQL_DIR / "schema.sql"
+
 FIGURE_EX_ANTE_CHANNEL_FATIGUE = "01_ex_ante_channel_and_fatigue.png"
 FIGURE_EX_ANTE_MACRO_RISK = "02_ex_ante_macro_and_risk.png"
 FIGURE_EX_POST_DURATION_COST = "03_ex_post_call_duration_cost.png"
