@@ -1,157 +1,217 @@
-# Bank Marketing Analytics
+# Bank Marketing Analytics — Optimización Comercial de Depósitos a Plazo
 
-Proyecto de analítica de negocio para la evaluación y optimización de campañas de telemarketing en banca minorista enfocadas en la suscripción de **depósitos a plazo** —un **producto de pasivo / captación de liquidez (no un producto de crédito)**—, construido con un flujo reproducible en Python y Pandas.
-
-> **Estado del proyecto (cierre de Semana 2):** Pipeline analítico local completado y verificado. El repositorio cuenta con auditoría de calidad en solo lectura (`audit.py`), análisis exploratorio de negocio con separación estricta EX-ANTE / EX-POST (`eda.py`), generación reproducible de 3 visualizaciones ejecutivas (`visualizations.py`), pruebas unitarias sintéticas con `pytest` y documentación de hallazgos y recomendaciones comerciales.
+Solución analítica integral de negocio e ingeniería de datos para evaluar y optimizar campañas telefónicas de captación de **depósitos a plazo** —un **producto de pasivo y captación de liquidez bancaria (no de crédito)**— sobre **41.188 contactos históricos**, combinando un pipeline reproducible en **Python/Pandas**, persistencia relacional en **PostgreSQL (Neon)** y una **capa analítica SQL de solo lectura** gobernada contra *data leakage*.
 
 ---
 
-## 1. Contexto de negocio y naturaleza del producto
+## 1. Resumen ejecutivo y problema de negocio
 
-En banca minorista, la comercialización telefónica de **depósitos a plazo** persigue **captar pasivo y liquidez estable** para financiar el balance de la entidad, no conceder financiación ni asumir riesgo de crédito directo al cliente. Esta distinción es clave para interpretar las variables del dataset:
+En banca minorista, las campañas masivas de *contact center* para captar depósitos a plazo sin priorización comercial generan una fuerte asimetría entre esfuerzo operativo y captación efectiva de pasivo. El diagnóstico cuantificado sobre el histórico de 41.188 contactos revela un problema estructural de eficiencia:
 
-- El objetivo comercial mide la contratación de un **producto de ahorro y pasivo**, por lo que factores como el nivel de tipos de interés (Euríbor 3M), la liquidez disponible del cliente o el resultado de campañas anteriores pesan más que el apetito de crédito.
-- Al mismo tiempo, las campañas masivas de *contact center* sin priorización generan un elevado consumo de horas de agente en llamadas no convertidas y fatiga comercial en la cartera.
-
-### Separación estricta EX-ANTE vs. EX-POST (*Data Leakage*)
-
-Todas las métricas y visualizaciones del proyecto se dividen de forma estricta en dos bloques:
-
-- **Bloque EX-ANTE:** información disponible *antes* de iniciar la llamada (canal de contacto, intentos de contacto en campaña, Euríbor 3M, historial de impago, resultado de campaña previa, perfil profesional y mes). Son los únicos atributos válidos para segmentación, reglas de negocio y futuros modelos predictivos.
-- **Bloque EX-POST:** la duración de la llamada solo se conoce al colgar y está directamente condicionada por el resultado comercial. Se aísla exclusivamente para estimar el **coste operativo en horas de *call center*** y queda prohibida en cualquier decisión comercial ex-ante.
-
----
-
-## 2. Dataset, auditoría de calidad y gobierno de datos
-
-### Fuente y privacidad
-
-- **Dataset público:** [UCI Machine Learning Repository — Bank Marketing (`bank-additional-full.csv`)](https://archive.ics.uci.edu/dataset/222/bank+marketing), correspondiente a campañas telefónicas de una entidad bancaria portuguesa (2008–2010).
-- **Privacidad:** datos exclusivamente públicos sin información personal identificable (PII).
-- **Gobierno en Git (`.gitignore`):** `data/raw/*`, `data/processed/*` y todos los archivos de datos (`*.csv`, `*.parquet`, etc.) permanecen estrictamente bloqueados fuera del repositorio; únicamente se versionan los 3 entregables gráficos finales mediante la excepción `!reports/figures/*.png`.
-
-### Resultados de la auditoría de calidad (`audit.py`)
-
-| Métrica de calidad | Resultado verificado | Interpretación analítica |
+| Indicador clave | Resultado verificado | Implicación para dirección comercial y operaciones |
 | --- | ---: | --- |
-| Dimensiones del dataset | **41.188 filas × 21 columnas** | Esquema validado en solo lectura (`sep=';'`). |
-| Duplicados exactos | **12 filas (0,03 %)** | Impacto marginal; se preservan sin mutar el crudo. |
-| Nulos reales (`NaN`) | **0 (0,00 %)** | No hay valores vacíos técnicos; los faltantes están codificados. |
-| Nulos encubiertos (`'unknown'`) | **12.718 celdas** | Concentrados en `default` (8.597; 20,87 %), `education` (1.731; 4,20 %), `housing` (990; 2,40 %), `loan` (990; 2,40 %), `job` (330; 0,80 %) y `marital` (80; 0,19 %). |
-| Intersección `housing` vs. `loan == 'unknown'` | **990 exactos (2,40 %)** | **Coincidencia 100 % exacta:** 990 registros tienen ambos en `'unknown'`, con **0** casos exclusivos en `housing` y **0** en `loan`. Evidencia un fallo conjunto de carga/visibilidad del bloque de productos de activo en el CRM, no ausencia aleatoria independiente. |
-| Centinela `pdays == 999` | **39.673 filas (96,32 %)** | Clientes sin contacto previo en campañas anteriores (valor centinela, no magnitud numérica). |
-| Variable objetivo (`y == 'yes'`) | **4.640 / 41.188 (11,27 %)** | Desbalanceo moderado: 36.548 llamadas fallidas (`no`, 88,73 %) frente a 4.640 contrataciones (`yes`). |
+| Contactos analizados | **41.188 llamadas** | Cartera histórica completa preservada sin mutación del origen. |
+| Conversión global (`y = 'yes'`) | **11,27 % (4.640 ventas)** | 36.548 llamadas (88,73 %) no culminan en contratación. |
+| Capacidad total de *call center* (EX-POST) | **2.955,07 horas** | Consumo acumulado de tiempo de agente en campaña. |
+| **Horas consumidas sin contratación (EX-POST)** | **2.242,07 h (75,87 %)** | **Tres de cada cuatro horas** de *call center* se destinan a contactos fallidos. |
+| Brecha canal móvil vs. fijo (EX-ANTE) | **14,74 % vs. 5,23 %** | El canal móvil multiplica por **2,8×** la conversión del teléfono fijo. |
+| Sensibilidad al ciclo de tipos (Euríbor 3M) | **45,71 % vs. 4,83 %** | El **67,19 %** del esfuerzo se concentró con Euríbor ≥ 4 % (mínima conversión). |
+
+**Objetivo del proyecto:** dotar a dirección comercial, operaciones de *contact center* y riesgos de una base analítica auditable —reconciliada al decimal entre Python y PostgreSQL— para reasignar capacidad de marcación hacia segmentos ex-ante rentables, controlar la fatiga comercial y eliminar sesgos operativos (*confounding* macroeconómico y *data leakage*).
 
 ---
 
-## 3. Hallazgos cuantificados de negocio (Semana 2)
+## 2. Arquitectura y estructura del proyecto
 
-### 3.1 Canal de contacto y curva de fatiga comercial (EX-ANTE)
+### Flujo de extremo a extremo
 
-![Canal de contacto y fatiga comercial (EX-ANTE)](reports/figures/01_ex_ante_channel_and_fatigue.png)
+```mermaid
+flowchart LR
+    CSV["CSV UCI Bank Marketing: 41.188 filas"] --> AUDIT["audit.py y eda.py (ingesta solo lectura y EDA)"]
+    AUDIT --> VIZ["visualizations.py (3 PNG headless Agg)"]
+    AUDIT --> LOAD["loader.py (COPY por bloques + ON CONFLICT)"]
+    DDL["sql/schema.sql (3 tablas, 19 sentencias DDL)"] --> LOAD
+    LOAD --> DB[("PostgreSQL Neon: macro_indicators 375 | clients 41.188 | campaigns 41.188")]
+    SQL["sql/business_queries.sql (5 bloques, 9 consultas)"] --> ANALYTICS["analytics.py (solo lectura, sin commit)"]
+    DB --> ANALYTICS
+    ANALYTICS --> REPORT["Informe ejecutivo reconciliado con Pandas"]
+```
 
-- **Canal de contacto:** las llamadas a móvil convierten al **14,74 %** (3.853 contrataciones sobre 26.144 llamadas; 63,47 % del volumen), casi **2,8×** la eficacia del teléfono fijo, que convierte solo al **5,23 %** (787 contrataciones sobre 15.044 llamadas; 36,53 % del volumen).
-- **Fatiga comercial:** la conversión cae de forma monótona a medida que aumentan los intentos de contacto sobre el mismo cliente:
-  - **1 intento:** **13,04 %** (n = 17.642; 2.300 contrataciones)
-  - **2 intentos:** **11,46 %** (n = 10.570; 1.211 contrataciones)
-  - **3 intentos:** **10,75 %** (n = 5.341; 574 contrataciones)
-  - **4–5 intentos:** **8,68 %** (n = 4.250; 369 contrataciones)
-  - **6+ intentos:** **5,49 %** (n = 3.385; 186 contrataciones) — consume el **8,22 %** de las llamadas totales para aportar solo el **4,01 %** de las contrataciones.
+La arquitectura separa de forma estricta la exploración analítica local, la persistencia relacional y el consumo de negocio:
 
-### 3.2 Contexto macroeconómico y señal de riesgo crediticio (EX-ANTE)
+1. **Ingesta en solo lectura, auditoría y EDA en Python:**
+   - `src/bank_marketing/data/audit.py`: valida esquema (`sep=';'`, 21 columnas esperadas), normaliza nombres sin mutar el archivo crudo y audita duplicados, nulos encubiertos (`unknown`), centinela `pdays = 999` y distribución de la variable objetivo.
+   - `src/bank_marketing/analysis/eda.py`: calcula todas las métricas de negocio con separación estricta entre bloques **EX-ANTE** (decisión comercial) y **EX-POST** (coste operativo).
+   - `src/bank_marketing/analysis/visualizations.py`: reutiliza íntegramente `audit.py` y `eda.py` sin duplicar lógica para generar de forma determinista las 3 figuras PNG ejecutivas en modo *headless* (backend `Agg` de Matplotlib).
+2. **Base de datos relacional en PostgreSQL (Neon) — `sql/schema.sql`:**
+   - **`macro_indicators` (375 filas):** dimensión deduplicada de contextos macroeconómicos únicos (`emp_var_rate`, `cons_price_idx`, `cons_conf_idx`, `euribor3m`, `nr_employed`) con clave natural única.
+   - **`clients` (41.188 filas):** instantáneas anonimizadas del perfil de cliente por registro origen (`client_id` determinista `1..41188`), renombrando `default` a `credit_default` e incorporando la columna generada `is_housing_loan_unknown`.
+   - **`campaigns` (41.188 filas):** eventos de contacto telefónico vinculados 1:1 con `clients` y N:1 con `macro_indicators`, con restricciones `CHECK` de dominio, índices analíticos EX-ANTE y columnas generadas `pdays_not_contacted` (`pdays = 999`) y `subscribed` (`y = 'yes'`).
+3. **Carga masiva atómica e idempotente — `src/bank_marketing/db/loader.py`:**
+   - Ejecuta el DDL de `sql/schema.sql` sentencia por sentencia (19 sentencias), crea tablas temporales `ON COMMIT DROP`, transfiere datos en bloques de 5.000 filas mediante `COPY ... FROM STDIN WITH (FORMAT csv, ENCODING 'UTF8')` sobre `io.BytesIO` con `pg8000`, y consolida vía `INSERT ... ON CONFLICT` en una única transacción atómica (cero duplicados en re-ejecuciones y `rollback` automático ante fallos).
+4. **Capa analítica SQL de solo lectura — `sql/business_queries.sql` + `src/bank_marketing/db/analytics.py`:**
+   - Catálogo versionado de **5 bloques y 9 consultas SQL** de solo lectura (`SELECT`/`WITH`) ejecutadas sin `conn.commit()`, con aritmética `NUMERIC` explícita (`NULLIF`, `ROUND`) y **reconciliación exacta al decimal** frente a los KPIs de Pandas.
 
-![Contexto macroeconómico y riesgo crediticio (EX-ANTE)](reports/figures/02_ex_ante_macro_and_risk.png)
-
-- **Ciclo macroeconómico — Euríbor 3M:** es uno de los mayores impulsores de conversión en el histórico:
-  - **Euríbor < 1 %:** **45,71 %** (n = 3.890; 1.778 contrataciones)
-  - **Euríbor 1 % – 2 %:** **15,85 %** (n = 9.608; 1.523 contrataciones)
-  - **Euríbor 2 % – 4 %:** **7,14 %** (n = 14; 1 contratación — tramo sin volumen suficiente para inferencia)
-  - **Euríbor >= 4 %:** **4,83 %** (n = 27.676; 1.338 contrataciones) — concentró el **67,19 %** del esfuerzo comercial en el entorno menos favorable.
-- **Riesgo crediticio — historial de impago (categoría «Sin dato» preservada):**
-  - **Sin impago:** **12,88 %** (n = 32.588; 4.197 contrataciones)
-  - **Sin dato:** **5,15 %** (n = 8.597; 443 contrataciones) — representa el 20,87 % de la cartera y convierte **2,5× menos** que los clientes sin impago. Eliminarlo o imputarlo a la moda destruiría una señal relevante de vinculación y calidad de perfilamiento del cliente.
-  - **Con impago:** **0,00 %** (n = 3; 0 contrataciones) — muestra testimonial sin significación estadística.
-
-### 3.3 Otros segmentos EX-ANTE y alerta de *confounding* mensual
-
-- **Resultado de campaña previa:** quienes contrataron en la campaña anterior convierten al **65,11 %** (n = 1.373; 894 contrataciones), frente al **14,23 %** entre clientes con intento previo fallido (n = 4.252) y el **8,83 %** entre clientes sin contacto previo (n = 35.563).
-- **Perfil profesional:** lideran en tasa de conversión los estudiantes (**31,43 %**, n = 875), jubilados (**25,23 %**, n = 1.720) y desempleados (**14,20 %**, n = 1.014); en volumen absoluto destaca el personal administrativo (**12,97 %**, n = 10.422; 1.352 contrataciones), mientras que los perfiles manuales y operarios convierten al **6,89 %** (n = 9.254).
-- **Variable de confusión (*confounding*) entre calendario y Euríbor 3M:** marzo (**50,55 %**, n = 546), diciembre (**48,90 %**, n = 182), septiembre (**44,91 %**, n = 570) y octubre (**43,87 %**, n = 718) muestran picos aparentes frente a meses masivos como mayo (**6,43 %**, n = 13.769), julio (**9,05 %**, n = 7.174) y agosto (**10,60 %**, n = 6.178). Sin embargo, **no debe interpretarse como estacionalidad pura del calendario**:
-  - En marzo, septiembre, octubre y diciembre, entre el **90,7 % y el 100,0 %** de las llamadas se realizaron con un Euríbor 3M inferior al 2 % (Euríbor medio entre **0,83 % y 1,20 %**), con volúmenes mucho menores (4,89 % del total acumulado) y predominio del canal móvil (78,4 %–89,0 %).
-  - Por el contrario, mayo, julio y agosto registran un Euríbor mediano de **4,86 %–4,96 %** (y en mayo solo un 40,1 % de llamadas a móvil). El efecto calendario está fuertemente confundido con el cambio de ciclo macroeconómico (2008 frente a 2009–2010) y la estrategia de contacto aplicada en cada fase.
-
-### 3.4 Coste operativo de *call center* (EX-POST — Advertencia de *Data Leakage*)
-
-![Coste operativo de call center por resultado (EX-POST — Data Leakage)](reports/figures/03_ex_post_call_duration_cost.png)
-
-> **Advertencia de *Data Leakage*:** la duración de la llamada solo se conoce cuando esta termina y está directamente condicionada por el interés del cliente. Estas métricas sirven exclusivamente para dimensionar el coste operativo ex-post.
-
-- **Consumo total de capacidad:** **2.955,07 horas** acumuladas de teléfono.
-- **Llamadas sin contratación:** **2.242,07 horas (75,87 % del tiempo total)** distribuidas en 36.548 llamadas (media: **220,84 s**, mediana: **163,50 s**).
-- **Contrataciones:** **713,00 horas (24,13 % del tiempo total)** en 4.640 llamadas (media: **553,19 s**, mediana: **449,00 s** — mediana **2,75×** superior a las llamadas sin contratación).
-- **Implicación operativa:** tres de cada cuatro horas de agente se consumen en contactos que no convierten; reducir llamadas de baja propensión ex-ante libera capacidad significativa para dedicar mayor tiempo consultivo a segmentos prioritarios.
-
----
-
-## 4. Recomendaciones comerciales EX-ANTE y *trade-offs*
-
-| Palanca EX-ANTE | Acción propuesta | Evidencia cuantitativa | *Trade-off* y riesgo a gestionar |
-| --- | --- | --- | --- |
-| **1. Tope de fatiga comercial** | Establecer un límite operativo de **3 a 4 intentos** por cliente y campaña, derivando los casos de 6 o más intentos a pausa comercial o canal digital. | El tramo de 6+ intentos cae al **5,49 %** (8,22 % del esfuerzo para 4,01 % de las contrataciones). | **Ahorro de horas vs. contrataciones marginales:** cortar a partir del 6.º intento elimina ~3.385 llamadas improductivas, pero renuncia a ~186 contrataciones marginales si no se reasigna esa capacidad a clientes de 1.º–2.º intento. |
-| **2. Priorización de canal** | Priorizar el teléfono móvil en colas salientes y actualizar números móviles en CRM antes de lanzar campañas sobre teléfono fijo. | El móvil (**14,74 %**) multiplica por **2,8×** la conversión del teléfono fijo (**5,23 %**). | **Eficiencia vs. cobertura de cartera:** excluir por completo el teléfono fijo reduciría alcance en perfiles sénior (jubilados) que pueden tener buena conversión pero solo teléfono fijo registrado. |
-| **3. Priorización de cartera** | Colocar en cola prioritaria a clientes con contratación previa exitosa, perfiles de estudiantes, jubilados y administrativos, y clientes sin impago; mantener el segmento «Sin dato» de impago en una cola separada de menor prioridad y saneamiento de datos. | La contratación previa exitosa convierte al **65,11 %**; el segmento «Sin dato» de impago convierte al **5,15 %** frente al **12,88 %** de los clientes sin impago. | **Concentración vs. escala:** los segmentos de máxima tasa (contratación previa exitosa, estudiantes, jubilados) representan volúmenes acotados; cumplir objetivos de captación de pasivo exige combinarlos con segmentos masivos bien filtrados (administrativos y técnicos). |
-| **4. Calibración al ciclo macroeconómico** | Ajustar intensidad de campañas y propuesta de valor del depósito según el régimen de tipos de interés, evitando asumir que marzo, septiembre, octubre o diciembre repiten tasas del 45 %–50 % en contextos de Euríbor alto. | Euríbor < 1 %: **45,71 %** frente a >= 4 %: **4,83 %**; los picos mensuales coinciden con Euríbor bajo (*confounding*). | **Oportunismo macro vs. continuidad comercial:** el banco no controla el Euríbor y puede necesitar liquidez incluso con tipos altos; en esos ciclos conviene endurecer filtros ex-ante en lugar de realizar barridos masivos. |
-
----
-
-## 5. Estructura del repositorio
+### Estructura del repositorio
 
 ```text
 bank-marketing-analytics/
-├── .gitignore                                      # Bloquea data/raw/* y data/processed/*; permite reports/figures/*.png
-├── pytest.ini                                      # pythonpath = src, testpaths = tests
-├── README.md                                       # Documentación ejecutiva y técnica (cierre Semana 2)
-├── requirements.txt                                # Dependencias base (pandas, numpy, matplotlib, seaborn, dotenv, pytest)
+├── .env.example                                    # Plantilla pública de DATABASE_URL (sin secretos)
+├── .gitignore                                      # Bloquea .env, data/raw/* y data/processed/*; versiona reports/figures/*.png
+├── pytest.ini                                      # Configuración pytest (pythonpath = src, testpaths = tests)
+├── README.md                                       # Documentación ejecutiva y técnica del proyecto
+├── requirements.txt                                # Dependencias (pandas, numpy, matplotlib, seaborn, dotenv, pg8000, pytest)
 ├── data/
 │   ├── raw/
 │   │   └── .gitkeep                                # Ubicación local de bank-additional-full.csv (excluido de Git)
 │   └── processed/
-│       └── .gitkeep                                # Reservado para salidas procesadas (excluido de Git)
+│       └── .gitkeep                                # Salidas procesadas locales (excluidas de Git)
 ├── reports/
 │   └── figures/
 │       ├── .gitkeep
-│       ├── 01_ex_ante_channel_and_fatigue.png      # Gráfico ejecutivo 1 (EX-ANTE)
-│       ├── 02_ex_ante_macro_and_risk.png           # Gráfico ejecutivo 2 (EX-ANTE)
-│       └── 03_ex_post_call_duration_cost.png       # Gráfico ejecutivo 3 (EX-POST con alerta Data Leakage)
+│       ├── 01_ex_ante_channel_and_fatigue.png      # Gráfico ejecutivo 1: canal y fatiga comercial (EX-ANTE)
+│       ├── 02_ex_ante_macro_and_risk.png           # Gráfico ejecutivo 2: contexto macro y riesgo crediticio (EX-ANTE)
+│       └── 03_ex_post_call_duration_cost.png       # Gráfico ejecutivo 3: coste operativo de call center (EX-POST)
+├── sql/
+│   ├── schema.sql                                  # DDL PostgreSQL/Neon (3 tablas, CHECK, índices y COMMENT ON)
+│   └── business_queries.sql                        # Catálogo SQL de solo lectura (5 bloques, 9 consultas de negocio)
 ├── src/
 │   └── bank_marketing/
 │       ├── __init__.py                             # Metadatos del paquete (__version__ = "0.1.0")
-│       ├── config.py                               # Rutas centralizadas y nombres de figuras
+│       ├── config.py                               # Rutas centralizadas, archivos SQL y nombres de figuras
 │       ├── data/
 │       │   ├── __init__.py
-│       │   └── audit.py                            # Carga en solo lectura, validación de esquema y auditoría de calidad
-│       └── analysis/
+│       │   └── audit.py                            # Ingesta solo lectura, validación de esquema y auditoría de calidad
+│       ├── analysis/
+│       │   ├── __init__.py
+│       │   ├── eda.py                              # EDA de negocio EX-ANTE y EX-POST en Pandas
+│       │   └── visualizations.py                   # Generación reproducible de los 3 PNG (Matplotlib Agg)
+│       └── db/
 │           ├── __init__.py
-│           ├── eda.py                              # EDA de negocio EX-ANTE y EX-POST
-│           └── visualizations.py                   # Generación reproducible de los 3 PNG (Matplotlib Agg)
+│           ├── connection.py                       # Conexión segura pg8000/TLS, diagnóstico y saneamiento de errores
+│           ├── loader.py                           # Preparación relacional y carga atómica COPY + ON CONFLICT (--dry-run)
+│           └── analytics.py                        # Validador SQL solo lectura, control anti-leakage y runner (--dry-run)
 └── tests/
     ├── __init__.py
-    ├── test_smoke.py                               # Verificación del paquete y directorios base
+    ├── test_smoke.py                               # Verificación base del paquete y estructura de directorios
     ├── test_data_audit.py                          # Pruebas unitarias sintéticas de audit.py
     ├── test_analysis_eda.py                        # Pruebas unitarias sintéticas de eda.py
-    └── test_analysis_visualizations.py             # Pruebas unitarias sintéticas de visualizations.py (tmp_path)
+    ├── test_analysis_visualizations.py             # Pruebas unitarias sintéticas de visualizations.py (tmp_path)
+    ├── test_db_connection.py                       # Pruebas offline de parseo URL, TLS y saneamiento de credenciales
+    ├── test_db_loader.py                           # Pruebas offline de DDL, COPY por bloques, idempotencia y rollback
+    └── test_db_analytics.py                        # Pruebas offline del validador solo lectura y bloqueo anti-leakage
 ```
 
 ---
 
-## 6. Instalación y comandos reproducibles
+## 3. Gobierno del dato, riesgos y controles técnicos
+
+### Calidad del dato y preservación de señales de origen
+
+Fuente pública: [UCI Machine Learning Repository — Bank Marketing (`bank-additional-full.csv`)](https://archive.ics.uci.edu/dataset/222/bank+marketing), correspondiente a campañas telefónicas de una entidad bancaria portuguesa (2008–2010), sin datos personales identificables (PII).
+
+| Control de calidad | Hallazgo verificado | Criterio de gobierno aplicado |
+| --- | ---: | --- |
+| Dimensiones y esquema | **41.188 filas × 21 columnas** | Lectura estricta en solo lectura (`sep=';'`) y validación fail-fast previa a carga. |
+| Duplicados exactos | **12 filas (0,03 %)** | Preservados íntegramente en origen y PostgreSQL mediante IDs deterministas `1..41188`. |
+| Nulos técnicos (`NaN`) | **0 (0,00 %)** | Los faltantes vienen codificados como categorías o centinelas. |
+| Nulos encubiertos (`'unknown'`) | **12.718 celdas** | Preservados sin imputación destructiva: `credit_default` (8.597; 20,87 %), `education` (1.731; 4,20 %), `housing` (990; 2,40 %), `loan` (990; 2,40 %), `job` (330; 0,80 %), `marital` (80; 0,19 %). |
+| **Brecha de sistemas origen (`is_housing_loan_unknown`)** | **990 registros (2,40 %)** | **Intersección 100 % exacta:** 990 clientes tienen simultáneamente `housing = 'unknown'` y `loan = 'unknown'`, con **0** casos exclusivos en `housing` y **0** en `loan` (conversión **10,81 %** frente a **11,28 %** en registros informados). Evidencia una brecha de integración/visibilidad del bloque de productos de activo en CRM, materializada en PostgreSQL como columna generada `is_housing_loan_unknown`. |
+| Centinela `pdays = 999` | **39.673 filas (96,32 %)** | Preservado como señal de «sin contacto previo» y expuesto mediante la bandera booleana `pdays_not_contacted` (no tratado como magnitud numérica continua). |
+
+### Aislamiento estricto EX-ANTE vs. EX-POST (*Data Leakage*)
+
+La duración de la llamada (`duration`) solo se conoce tras colgar y está directamente determinada por la aceptación o el rechazo del cliente. Usarla en reglas de priorización o modelos previos a la llamada invalidaría cualquier estimación comercial.
+
+- **Control en código y SQL:** los **Bloques 1 a 4** (`sql/business_queries.sql` y `eda.py`) son estrictamente **EX-ANTE**. El validador automático de `analytics.py` inspecciona cada sentencia SQL y **bloquea automáticamente cualquier consulta fuera del Bloque 5 que referencie el identificador `duration`**.
+- **Uso acotado en Bloque 5 (`EX-POST / DATA LEAKAGE`):** reservado exclusivamente para auditar horas de *call center* y etiquetado obligatoriamente con advertencia explícita tanto en la definición SQL como en la salida ejecutiva y el gráfico 3.
+
+### Seguridad, solo lectura y verificación offline
+
+- **Aislamiento de credenciales:** la cadena `DATABASE_URL` se gestiona únicamente mediante `.env` local (excluido en `.gitignore` junto con `.env.*`), dejando `.env.example` como plantilla pública sin secretos. La conexión con `pg8000` exige TLS (`sslmode=require` por defecto).
+- **Saneamiento de errores:** `connection.py`, `loader.py` y `analytics.py` redirigen cualquier excepción de base de datos a través de `_sanitize_error_message`, eliminando URIs (`postgresql://***`) y contraseñas (tanto en texto plano como URL-encoded) de trazas y salidas de error.
+- **Doble garantía de solo lectura en SQL (`analytics.py`):**
+  1. Validador estático de sentencia única que exige inicio con `SELECT` o `WITH`, prohíbe múltiples sentencias, bloques *dollar-quoted* (`$...$`), cláusulas de bloqueo (`FOR UPDATE` / `FOR SHARE`) y cualquier palabra clave de escritura, DDL o control transaccional (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `COPY`, `COMMIT`, `SET`, etc.).
+  2. La ejecución analítica **nunca invoca `conn.commit()`** y ejecuta `conn.rollback()` al cierre para no dejar transacciones abiertas.
+- **Suite de pruebas automatizada:** **109 pruebas unitarias offline en memoria** (`pytest`), que cubren auditoría, EDA, generación de figuras, parseo seguro de URLs, TLS, `COPY` por bloques, idempotencia, `rollback` atómico, validador de solo lectura y bloqueo de `duration`, sin depender de red, credenciales reales ni del CSV local.
+
+---
+
+## 4. Hallazgos clave y recomendaciones accionables por oleadas
+
+### 4.1 Canal de contacto y fatiga comercial (EX-ANTE)
+
+![Canal de contacto y fatiga comercial (EX-ANTE)](reports/figures/01_ex_ante_channel_and_fatigue.png)
+
+- **Efectividad por canal:** el teléfono móvil (`cellular`) convierte al **14,74 %** (3.853 contrataciones sobre 26.144 llamadas; 63,47 % del volumen), casi **2,8×** la conversión del teléfono fijo (`telephone`), que apenas alcanza el **5,23 %** (787 contrataciones sobre 15.044 llamadas; 36,53 % del volumen).
+- **Curva de fatiga comercial:** la propensión a contratar desciende de forma continua al insistir sobre el mismo cliente:
+  - **1 intento:** **13,04 %** (17.642 llamadas; 2.300 contrataciones)
+  - **2 intentos:** **11,46 %** (10.570 llamadas; 1.211 contrataciones)
+  - **3–5 intentos:** **9,83 %** agregado en SQL (9.591 llamadas; 943 contrataciones; desglose en EDA: **10,75 %** en 3 intentos y **8,68 %** en 4–5 intentos)
+  - **6+ intentos:** **5,49 %** (3.385 llamadas; 186 contrataciones) — absorbe el **8,22 %** de la actividad para aportar solo el **4,01 %** de las ventas.
+
+### 4.2 Contexto macroeconómico, *confounding* estacional y señal de riesgo (EX-ANTE)
+
+![Contexto macroeconómico y riesgo crediticio (EX-ANTE)](reports/figures/02_ex_ante_macro_and_risk.png)
+
+- **Impacto del Euríbor 3M:** el entorno de tipos de interés domina el nivel base de conversión:
+  - **Euríbor < 1 %:** **45,71 %** (3.890 llamadas; 1.778 contrataciones; 9,44 % del volumen)
+  - **Euríbor 1 % a < 4 %:** **15,84 %** agregado en SQL (9.622 llamadas; 1.524 contrataciones; 23,36 % del volumen; desglose en EDA: **15,85 %** en 1 %–2 % con n = 9.608 y **7,14 %** en 2 %–4 % con n = 14)
+  - **Euríbor ≥ 4 %:** **4,83 %** (27.676 llamadas; 1.338 contrataciones) — concentró el **67,19 %** del esfuerzo comercial en el contexto más adverso.
+- **Alerta de *confounding* entre calendario y ciclo macro:** los picos mensuales aparentes de marzo (**50,55 %**, n = 546), diciembre (**48,90 %**, n = 182), septiembre (**44,91 %**, n = 570) y octubre (**43,87 %**, n = 718) frente a meses masivos como mayo (**6,43 %**, n = 13.769), julio (**9,05 %**, n = 7.174) y agosto (**10,60 %**, n = 6.178) **no reflejan estacionalidad comercial pura**. En esos cuatro meses de pico, entre el 90,7 % y el 100 % de las llamadas ocurrieron con Euríbor < 2 % (Euríbor medio entre **0,83 % y 1,20 %** y predominio del canal móvil), mientras que mayo, julio y agosto registraron un Euríbor mediano de **4,86 %–4,96 %**. Planificar picos de contratación por calendario sin ajustar por tipos de interés conduciría a previsiones erróneas.
+- **Señal de riesgo crediticio y perfil de cartera:**
+  - En `credit_default`, los clientes sin impago (`no`) convierten al **12,88 %** (32.588 llamadas; 4.197 ventas), frente al **5,15 %** de la categoría `unknown` (8.597 llamadas; 20,87 % de la cartera; 443 ventas — **2,5× menos**). Preservar `unknown` evita perder una señal crítica de vinculación y calidad de perfilamiento CRM. Los casos con impago confirmado (`yes`) son testimoniales (n = 3; 0,00 %).
+  - Por historial comercial, los clientes con **contratación previa exitosa** (`poutcome = 'success'`) convierten al **65,11 %** (n = 1.373; 894 ventas) frente al **14,23 %** tras intento previo fallido (n = 4.252) y el **8,83 %** sin contacto previo (n = 35.563). Por ocupación, lideran en tasa estudiantes (**31,43 %**, n = 875) y jubilados (**25,23 %**, n = 1.720), mientras que los perfiles administrativos concentran el mayor volumen de contrataciones (**12,97 %**, n = 10.422; 1.352 ventas).
+
+### 4.3 Auditoría operativa del *call center* (EX-POST — Advertencia de *Data Leakage*)
+
+![Coste operativo de call center por resultado (EX-POST — Data Leakage)](reports/figures/03_ex_post_call_duration_cost.png)
+
+> **Advertencia de *Data Leakage*:** la duración de llamada es estrictamente EX-POST y se excluye de toda regla de segmentación o modelo previo al contacto. Se utiliza únicamente para cuantificar el consumo real de capacidad operativa.
+
+- **Llamadas sin contratación (`y = 'no'`):** **2.242,07 horas (75,87 % del tiempo total)** en 36.548 contactos (duración media: **220,84 s**; mediana: **163,50 s**).
+- **Contrataciones (`y = 'yes'`):** **713,00 horas (24,13 % del tiempo total)** en 4.640 contactos (duración media: **553,19 s**; mediana: **449,00 s**, 2,75× la mediana de las llamadas fallidas).
+- **Conclusión operativa:** depurar los segmentos de baja propensión ex-ante libera capacidad significativa del *contact center* para dedicar atención consultiva de mayor calidad a los segmentos con mayor retorno.
+
+### 4.4 Segmentación accionable (Bloque 4 SQL) y plan comercial en 3 oleadas
+
+El cruce relacional de las 3 tablas (`campaigns × clients × macro_indicators`, consulta `b4_q1_actionable_segmentation` con filtro de soporte `>= 100` contactos) permite pasar de indicadores aislados a decisiones concretas de asignación de capacidad:
+
+| Segmento (`credit_default` · `poutcome` · `contact` · `euribor3m`) | Llamadas | % Volumen | Contrataciones | Conversión | Lift vs. media (11,27 %) | Rol estratégico |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `no` · `success` · `cellular` · `< 1 %` | **850** | **2,06 %** | **625** | **73,53 %** | **6,53×** | Oleada 1 — Nicho líder (condicionado a Euríbor) |
+| `no` · `success` · `cellular` · `1 % a < 4 %` | 337 | 0,82 % | 174 | **51,63 %** | **4,58×** | Oleada 1 — Renovación/fidelización prioritaria |
+| `no` · `nonexistent` · `cellular` · `< 1 %` | 1.471 | 3,57 % | 624 | **42,42 %** | **3,77×** | Oleada 1 — Captación móvil en tipos bajos |
+| `no` · `failure` · `cellular` · `< 1 %` | 882 | 2,14 % | 315 | **35,71 %** | **3,17×** | Oleada 1 — Recuperación en tipos bajos |
+| **`no` · `nonexistent` · `cellular` · `1 % a < 4 %`** | **5.300** | **12,87 %** | **981** | **18,51 %** | **1,64×** | **Oleada 2 — Motor real de volumen** |
+| `no` · `nonexistent` · `cellular` · `>= 4 %` | **10.327** | **25,07 %** | 614 | **5,95 %** | 0,53× | Oleada 3 — Recorte de barrido masivo |
+| `no` · `nonexistent` · `telephone` · `>= 4 %` | **9.523** | **23,12 %** | 391 | **4,11 %** | 0,36× | Oleada 3 — Recorte prioritario en fijo |
+
+> *Nota: los segmentos restantes en `Euríbor >= 4 %` con `credit_default = 'unknown'` añaden otro 17,22 % del volumen (7.091 llamadas) con conversiones de apenas 3,51 %–5,44 %.*
+
+#### Estrategia comercial recomendada en 3 oleadas
+
+1. **Oleada 1 — Captura de nicho de máxima propensión (gestión realista del ciclo):**
+   - **Acción:** asignar cola telefónica prioritaria y guion de renovación/vinculación a clientes sin impago con contratación previa exitosa y teléfono móvil (conversión del **73,53 %**, **lift 6,53×** con Euríbor < 1 %; y **51,63 %**, **lift 4,58×** con Euríbor 1 %–4 %), complementados con nuevos contactos móviles cuando el ciclo macro es favorable (**42,42 %**).
+   - **Realismo comercial y *trade-off*:** aunque el nicho líder alcanza un 73,53 % de eficacia, representa únicamente el **2,06 % del volumen total** (850 llamadas) y depende de un **Euríbor exógeno** que la entidad no controla. Garantiza máxima rentabilidad marginal, pero es insuficiente por sí solo para cumplir objetivos globales de captación de pasivo.
+2. **Oleada 2 — Escala sobre el motor real de volumen:**
+   - **Acción:** centrar el núcleo productivo del *contact center* en clientes sin impago, sin contacto previo y contactables por móvil en regímenes intermedios de tipos (`1 % a < 4 %`), donde se concentran **5.300 llamadas (12,87 % del volumen)** con **18,51 % de conversión (lift 1,64×)** y **981 contrataciones** —el mayor aportador absoluto de ventas accionables—. Acompañar con un **tope operativo de 3–4 intentos** por campaña y saneamiento previo de teléfonos móviles en CRM.
+   - **Trade-off:** maximiza el equilibrio entre escala y productividad sin excluir por completo a perfiles sénior (jubilados) que puedan mantener teléfono fijo pero muestren elevada propensión.
+3. **Oleada 3 — Recorte y reasignación de capacidad improductiva:**
+   - **Acción:** eliminar barridos masivos indiscriminados en el **48,2 % del volumen** (48,19 %; 19.850 llamadas) correspondiente a clientes sin contacto previo en entornos de **Euríbor ≥ 4 %**, que solo convierten entre el **4,11 %** (teléfono fijo) y el **5,95 %** (móvil), así como frenar la marcación en `credit_default = 'unknown'` con Euríbor ≥ 4 % (3,51 %–5,44 %) y cortar el tramo de **6+ intentos** (**5,49 %**).
+   - **Trade-off:** en ciclos de tipos altos donde el banco siga necesitando liquidez, sustituir la marcación masiva por canales digitales de bajo coste, mejora de la oferta de tipo del depósito y filtros estrictos de vinculación antes de consumir horas de *call center*.
+
+---
+
+## 5. Instalación, configuración y ejecución paso a paso
 
 ### Prerrequisitos
 
-- Python 3.10 o superior
-- Archivo original `bank-additional-full.csv` descargado desde UCI y colocado localmente en `data/raw/bank-additional-full.csv` (los tests unitarios **no** requieren este archivo).
+- **Python 3.10 o superior**.
+- Archivo original `bank-additional-full.csv` descargado desde UCI y ubicado localmente en `data/raw/bank-additional-full.csv` (no requerido para `pytest` ni para `analytics.py --dry-run`).
+- Instancia de **PostgreSQL / Neon** (solo necesaria para la ejecución real contra base de datos; las pruebas unitarias y los modos `--dry-run` funcionan 100 % en local sin red).
 
-### Preparación del entorno
+### 5.1 Entorno virtual e instalación de dependencias
 
 **Bash (Linux / macOS / Git Bash):**
 
@@ -171,11 +231,27 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-### Ejecución del pipeline analítico y pruebas
+### 5.2 Configuración de credenciales (`.env`)
 
-> **Nota sobre `PYTHONPATH`:** el proyecto utiliza estructura `src`-layout. `pytest` configura `pythonpath = src` automáticamente mediante `pytest.ini`; para los comandos `python -m bank_marketing...` se indica `PYTHONPATH=src`.
+Copia la plantilla pública `.env.example` a `.env` y completa `DATABASE_URL` con tus credenciales de Neon (`.env` está excluido de Git y nunca debe versionarse):
 
-**Bash (Linux / macOS / Git Bash):**
+**Bash:**
+
+```bash
+cp .env.example .env
+```
+
+**Windows (PowerShell):**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+### 5.3 Pipeline analítico local en Python (solo lectura)
+
+> **Nota sobre `PYTHONPATH`:** el proyecto utiliza estructura `src`-layout. `pytest` resuelve `src` automáticamente mediante `pytest.ini`; para invocar módulos con `python -m bank_marketing...` se indica `PYTHONPATH=src`.
+
+**Bash:**
 
 ```bash
 # 1. Auditoría de calidad de datos (solo lectura)
@@ -184,14 +260,8 @@ PYTHONPATH=src python -m bank_marketing.data.audit
 # 2. Análisis exploratorio de negocio (EX-ANTE y EX-POST)
 PYTHONPATH=src python -m bank_marketing.analysis.eda
 
-# 3. Generación reproducible de los 3 gráficos PNG ejecutivos en reports/figures/
+# 3. Generación reproducible de los 3 gráficos PNG en reports/figures/
 PYTHONPATH=src python -m bank_marketing.analysis.visualizations
-
-# (Opcional) Rutas personalizadas de entrada/salida:
-PYTHONPATH=src python -m bank_marketing.analysis.visualizations --path data/raw/bank-additional-full.csv --output-dir reports/figures
-
-# 4. Suite completa de pruebas unitarias sintéticas (sin depender del CSV real)
-python -m pytest -v
 ```
 
 **Windows (PowerShell):**
@@ -203,32 +273,66 @@ $env:PYTHONPATH="src"; python -m bank_marketing.data.audit
 # 2. Análisis exploratorio de negocio (EX-ANTE y EX-POST)
 $env:PYTHONPATH="src"; python -m bank_marketing.analysis.eda
 
-# 3. Generación reproducible de los 3 gráficos PNG ejecutivos en reports/figures/
+# 3. Generación reproducible de los 3 gráficos PNG en reports/figures/
 $env:PYTHONPATH="src"; python -m bank_marketing.analysis.visualizations
+```
 
-# (Opcional) Rutas personalizadas de entrada/salida:
-$env:PYTHONPATH="src"; python -m bank_marketing.analysis.visualizations --path data/raw/bank-additional-full.csv --output-dir reports/figures
+### 5.4 Validación local sin conexión (`--dry-run`) y ejecución real en PostgreSQL / Neon
 
-# 4. Suite completa de pruebas unitarias sintéticas (sin depender del CSV real)
+Los modos `--dry-run` validan esquema, particionado de bloques `COPY`, reglas de solo lectura y aislamiento anti-*data-leakage* **sin leer `.env` ni abrir conexión a red**.
+
+**Bash:**
+
+```bash
+# Validación local sin conexión (--dry-run)
+PYTHONPATH=src python -m bank_marketing.db.loader --dry-run
+PYTHONPATH=src python -m bank_marketing.db.analytics --dry-run
+
+# Ejecución real contra PostgreSQL / Neon (requiere .env configurado)
+PYTHONPATH=src python -m bank_marketing.db.connection
+PYTHONPATH=src python -m bank_marketing.db.loader
+PYTHONPATH=src python -m bank_marketing.db.analytics
+
+# (Opcional) Ejecutar bloques específicos del catálogo SQL (ejemplo: Bloque 4)
+PYTHONPATH=src python -m bank_marketing.db.analytics --block 4
+```
+
+**Windows (PowerShell):**
+
+```powershell
+# Validación local sin conexión (--dry-run)
+$env:PYTHONPATH="src"; python -m bank_marketing.db.loader --dry-run
+$env:PYTHONPATH="src"; python -m bank_marketing.db.analytics --dry-run
+
+# Ejecución real contra PostgreSQL / Neon (requiere .env configurado)
+$env:PYTHONPATH="src"; python -m bank_marketing.db.connection
+$env:PYTHONPATH="src"; python -m bank_marketing.db.loader
+$env:PYTHONPATH="src"; python -m bank_marketing.db.analytics
+
+# (Opcional) Ejecutar bloques específicos del catálogo SQL (ejemplo: Bloque 4)
+$env:PYTHONPATH="src"; python -m bank_marketing.db.analytics --block 4
+```
+
+### 5.5 Validación con pruebas unitarias offline
+
+Ejecuta la suite completa (**109 pruebas unitarias en memoria**, sin acceso a red, `.env` ni CSV real):
+
+```bash
 python -m pytest -v
 ```
 
 ---
 
-## 7. Limitaciones analíticas
+## 6. Limitaciones y evolución prevista
 
-1. **Análisis observacional y univariante:** las tasas por segmento no controlan simultáneamente variables de confusión (como el cruce entre mes, Euríbor 3M, canal de contacto y volumen de campaña). Las relaciones observadas indican asociación histórica, no causalidad directa.
-2. **Ausencia de economía unitaria completa:** el dataset no incluye importe medio del depósito captado, margen financiero neto por depósito ni coste horario real del *contact center*, por lo que el ROI monetario exacto no puede calcularse sin supuestos externos.
-3. **Contexto histórico específico (2008–2010):** los datos reflejan un periodo excepcional de la crisis financiera europea con caídas pronunciadas del Euríbor en Portugal; los umbrales macroeconómicos deben recalibrarse antes de trasladarlos a entornos actuales.
-4. **Calidad de captura en CRM:** el bloque sin dato (20,87 % en historial de impago y la coincidencia exacta de 990 clientes sin información simultánea de hipoteca ni préstamo personal) limita la trazabilidad patrimonial completa de parte de la cartera.
-5. **Restricción estricta sobre la duración de llamada:** las métricas de horas y duración media o mediana son estrictamente ex-post y no pueden incorporarse a reglas de marcación ni modelos predictivos previos a la llamada.
+### Limitaciones analíticas actuales
 
----
+1. **Ausencia de economía unitaria para cuantificar ROI neto en euros:** el dataset público no incluye el saldo medio del depósito contratado, el margen financiero neto del pasivo ni el coste horario efectivo del *contact center*. Por ello, la priorización se fundamenta en tasas de conversión, *lift* y ahorro de horas operativas, requiriendo parámetros internos de tesorería y operaciones para cerrar el *business case* monetario exacto.
+2. **Datos anonimizados sin identificador persistente de cliente:** el origen carece de un código único longitudinal de titular entre campañas. Por rigor de modelado, `clients` representa una instantánea por registro (`client_id` determinista `1..41188`), lo que impide analizar recurrencia real a nivel de cliente único o valor de ciclo de vida (LTV).
+3. **Carácter observacional y contexto histórico (2008–2010):** los resultados reflejan asociaciones históricas durante la crisis financiera europea en Portugal; las reglas y umbrales de Euríbor deben recalibrarse y validarse mediante pruebas controladas (*A/B testing* o grupos de control) antes de su despliegue en regímenes de tipos actuales.
+4. **Brechas de completitud en CRM:** el 20,87 % de registros sin historial de impago (`credit_default = 'unknown'`) y los 990 clientes sin visibilidad simultánea de hipoteca ni préstamo (`is_housing_loan_unknown`) limitan la visión patrimonial completa de parte de la cartera.
 
-## 8. Próximo paso: persistencia analítica en PostgreSQL / Neon
+### Evolución prevista
 
-El siguiente hito (Semana 3) llevará esta base analítica hacia una capa relacional persistente en **PostgreSQL gestionado en Neon**:
-
-1. **Diseño de esquema relacional:** modelar tablas normalizadas/analíticas para campañas, atributos de cliente, contexto macroeconómico y resultados de contacto, incorporando trazabilidad de calidad (`is_housing_loan_unknown`, banderas de centinela `pdays_not_contacted`).
-2. **Pipeline de carga reproducible (ETL):** módulo en `src/bank_marketing/data/` configurado mediante variables de entorno (`.env` excluido de Git) para cargar de forma idempotente los datos validados en PostgreSQL/Neon.
-3. **Capa SQL de negocio:** vistas y consultas SQL versionadas para reproducir KPIs EX-ANTE/EX-POST, análisis bivariante (`month × euribor3m`, `contact × campaign`) y tablas listas para consumo en BI o modelado posterior.
+- **Pipeline automatizado de extremo a extremo:** encapsular la ejecución secuencial (auditoría de calidad -> carga idempotente en PostgreSQL -> validación y reconciliación SQL -> regeneración de entregables visuales y alertas de calidad) bajo un orquestador programado con controles de frescura y deriva de datos (*data drift*).
+- **Capa de economía unitaria y *scoring* ex-ante gobernado:** incorporar tablas parametrizadas de importe medio de depósito, margen financiero por plazo y coste por hora de agente para optimizar directamente por margen neto esperado, complementando las reglas por oleadas con modelos predictivos estrictamente ex-ante (con exclusión verificada de `duration` en entrenamiento e inferencia).
