@@ -2,6 +2,10 @@
 pandas>=2.2.0
 numpy>=1.26.0
 
+# Estadística inferencial y segmentación
+scipy>=1.16.1
+scikit-learn>=1.8.0
+
 # Visualización
 matplotlib>=3.8.0
 seaborn>=0.13.0

@@ -32,6 +32,8 @@ from bank_marketing.analysis.eda import run_business_eda
 from bank_marketing.config import (
     FIGURE_EX_ANTE_CHANNEL_FATIGUE,
     FIGURE_EX_ANTE_MACRO_RISK,
+    FIGURE_EX_ANTE_PCA,
+    FIGURE_EX_ANTE_SEGMENTATION,
     FIGURE_EX_POST_DURATION_COST,
     FIGURES_DIR,
     RAW_DATA_FILE,
@@ -39,6 +41,7 @@ from bank_marketing.config import (
 from bank_marketing.data.audit import load_raw_data, normalize_column_names
 
 FIGURE_DPI = 150
+DEFAULT_PCA_PLOT_MAX_SAMPLE = 5000
 
 COLOR_PRIMARY = "#1B365D"
 COLOR_SECONDARY = "#3B6E8C"
@@ -609,6 +612,564 @@ def plot_ex_post_call_duration_cost(
             },
         )
         fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.80))
+        return _save_figure(fig, target_path)
+    finally:
+        plt.close(fig)
+
+
+def _style_horizontal_axis(ax: plt.Axes) -> None:
+    """Aplica estilo ejecutivo limpio a gráficos de barras horizontales."""
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#94A3B8")
+    ax.spines["bottom"].set_color("#94A3B8")
+    ax.xaxis.grid(True, linestyle="--", linewidth=0.7, color=COLOR_GRID, alpha=0.7)
+    ax.set_axisbelow(True)
+    ax.tick_params(axis="both", colors="#1E293B", labelsize=9.3)
+
+
+def _format_es_number(value: float, decimals: int = 1) -> str:
+    """Formatea un número en convención española (coma decimal y punto de miles)."""
+    formatted = f"{value:,.{decimals}f}"
+    return formatted.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _format_es_int(value: int) -> str:
+    """Formatea un entero con separador de miles en convención española."""
+    return f"{int(value):,}".replace(",", ".")
+
+
+def plot_ex_ante_customer_segmentation(
+    segmentation: dict[str, Any],
+    output_path: Path | str | None = None,
+) -> Path:
+    """Genera la figura 04 EX-ANTE en español de negocio: propensión y reparto por segmento."""
+    target_path = (
+        Path(output_path) if output_path is not None else FIGURES_DIR / FIGURE_EX_ANTE_SEGMENTATION
+    )
+    meta = segmentation["metadata"]
+    segments: list[dict[str, Any]] = segmentation["segments"]
+    baseline_pct = float(meta["global_conversion_rate_pct"])
+    total_calls = int(meta["total_rows"])
+    selected_k = int(meta["selected_k"])
+    sil_score = float(meta["silhouette_score"])
+
+    fig_height = max(5.8, 1.35 * max(len(segments), 3) + 1.4)
+    fig, (ax_conv, ax_share) = plt.subplots(
+        1,
+        2,
+        figsize=(14.6, fig_height),
+        gridspec_kw={"width_ratios": [1.18, 1.0]},
+    )
+    try:
+        if segments:
+            y_positions = np.arange(len(segments))
+            y_labels = [f"S{seg['segment_id']} · {seg['label']}" for seg in segments]
+
+            # Panel izquierdo: tasa de conversión (%) + IC 95% Wilson + lift vs media global
+            _style_horizontal_axis(ax_conv)
+            rates = [float(seg["conversion_rate_pct"]) for seg in segments]
+            err_low = [
+                max(0.0, float(seg["conversion_rate_pct"]) - float(seg["ci_low_pct"]))
+                for seg in segments
+            ]
+            err_high = [
+                max(0.0, float(seg["ci_high_pct"]) - float(seg["conversion_rate_pct"]))
+                for seg in segments
+            ]
+            bar_colors = []
+            for seg in segments:
+                lift_val = float(seg["lift"])
+                if lift_val >= 1.8:
+                    bar_colors.append(COLOR_ACCENT)
+                elif lift_val >= 1.2:
+                    bar_colors.append(COLOR_PRIMARY)
+                elif lift_val < 0.45 or float(seg["mean_campaign"]) >= 6.0:
+                    bar_colors.append(COLOR_DANGER)
+                else:
+                    bar_colors.append(COLOR_MUTED)
+
+            ax_conv.barh(
+                y_positions,
+                rates,
+                height=0.56,
+                color=bar_colors,
+                edgecolor="white",
+                linewidth=0.8,
+                zorder=3,
+            )
+            ax_conv.errorbar(
+                rates,
+                y_positions,
+                xerr=[err_low, err_high],
+                fmt="none",
+                ecolor="#0F172A",
+                elinewidth=1.1,
+                capsize=3.0,
+                zorder=4,
+            )
+            ax_conv.axvline(
+                baseline_pct,
+                color=COLOR_BASELINE,
+                linestyle="--",
+                linewidth=1.3,
+                zorder=2,
+                label=f"Media global ({_format_es_number(baseline_pct, 2)} %)",
+            )
+
+            max_x_conv = max([float(seg["ci_high_pct"]) for seg in segments] + [baseline_pct, 5.0])
+            ax_conv.set_xlim(0, max_x_conv * 1.48)
+            ax_conv.set_yticks(y_positions)
+            ax_conv.set_yticklabels(y_labels, fontsize=9.5, fontweight="bold", color="#0F172A")
+            ax_conv.invert_yaxis()
+            ax_conv.set_xlabel("Tasa de conversión (%) con IC 95 %", fontsize=10, color="#1E293B")
+            ax_conv.set_title(
+                "Propensión comercial y lift por segmento",
+                fontsize=11.5,
+                fontweight="bold",
+                color="#0F172A",
+                pad=12,
+            )
+            ax_conv.legend(
+                loc="lower right",
+                frameon=True,
+                facecolor="white",
+                edgecolor="#E2E8F0",
+                fontsize=8.8,
+            )
+
+            x_offset_conv = max(max_x_conv * 0.03, 0.5)
+            for idx, seg in enumerate(segments):
+                text_x = float(seg["ci_high_pct"]) + x_offset_conv
+                rate_txt = _format_es_number(float(seg["conversion_rate_pct"]), 2)
+                lift_txt = _format_es_number(float(seg["lift"]), 2)
+                n_txt = _format_es_int(int(seg["size"]))
+                ax_conv.text(
+                    text_x,
+                    idx,
+                    f"{rate_txt} % ({lift_txt}×)\nn = {n_txt}",
+                    va="center",
+                    ha="left",
+                    fontsize=8.7,
+                    fontweight="bold",
+                    color="#0F172A",
+                    linespacing=1.25,
+                    zorder=5,
+                    bbox={
+                        "boxstyle": "round,pad=0.18",
+                        "facecolor": "white",
+                        "edgecolor": "none",
+                        "alpha": 0.90,
+                    },
+                )
+
+            # Panel derecho: esfuerzo comercial (% llamadas) vs. captación (% contrataciones)
+            _style_horizontal_axis(ax_share)
+            vol_shares = [float(seg["share_pct"]) for seg in segments]
+            conv_shares = [float(seg["conversions_share_pct"]) for seg in segments]
+            bar_h = 0.34
+
+            ax_share.barh(
+                y_positions - bar_h / 2.0,
+                vol_shares,
+                height=bar_h,
+                color="#94A3B8",
+                edgecolor="white",
+                linewidth=0.8,
+                label="Cuota de llamadas (esfuerzo)",
+                zorder=3,
+            )
+            ax_share.barh(
+                y_positions + bar_h / 2.0,
+                conv_shares,
+                height=bar_h,
+                color=COLOR_PRIMARY,
+                edgecolor="white",
+                linewidth=0.8,
+                label="Cuota de contrataciones (captación)",
+                zorder=3,
+            )
+
+            max_x_share = max(vol_shares + conv_shares + [10.0])
+            ax_share.set_xlim(0, max_x_share * 1.32)
+            ax_share.set_yticks(y_positions)
+            ax_share.set_yticklabels([f"S{seg['segment_id']}" for seg in segments], fontsize=9.5)
+            ax_share.invert_yaxis()
+            ax_share.set_xlabel("Participación sobre el total (%)", fontsize=10, color="#1E293B")
+            ax_share.set_title(
+                "Esfuerzo de call center vs. aportación a ventas",
+                fontsize=11.5,
+                fontweight="bold",
+                color="#0F172A",
+                pad=12,
+            )
+            ax_share.legend(
+                loc="lower right",
+                frameon=True,
+                facecolor="white",
+                edgecolor="#E2E8F0",
+                fontsize=8.8,
+            )
+
+            x_offset_share = max(max_x_share * 0.022, 0.7)
+            for idx, (vol_s, conv_s) in enumerate(zip(vol_shares, conv_shares)):
+                ax_share.text(
+                    vol_s + x_offset_share,
+                    idx - bar_h / 2.0,
+                    f"{_format_es_number(vol_s, 1)} %",
+                    va="center",
+                    ha="left",
+                    fontsize=8.4,
+                    color="#334155",
+                    fontweight="bold",
+                )
+                ax_share.text(
+                    conv_s + x_offset_share,
+                    idx + bar_h / 2.0,
+                    f"{_format_es_number(conv_s, 1)} %",
+                    va="center",
+                    ha="left",
+                    fontsize=8.4,
+                    color=COLOR_PRIMARY,
+                    fontweight="bold",
+                )
+        else:
+            _render_empty_panel(ax_conv, "Propensión comercial y lift por segmento")
+            _render_empty_panel(ax_share, "Esfuerzo de call center vs. aportación a ventas")
+
+        fig.suptitle(
+            "Segmentación EX-ANTE de Cartera — Propensión y Eficiencia Comercial",
+            fontsize=14,
+            fontweight="bold",
+            color="#0F172A",
+            y=0.975,
+        )
+        fig.text(
+            0.5,
+            0.918,
+            (
+                f"Agrupación previa a la llamada ({selected_k} segmentos · índice de silueta "
+                f"{_format_es_number(sil_score, 2)}) | Base: {_format_es_int(total_calls)} "
+                f"llamadas · Media global: {_format_es_number(baseline_pct, 2)} %"
+            ),
+            ha="center",
+            va="top",
+            fontsize=9.6,
+            color="#475569",
+        )
+        fig.text(
+            0.5,
+            0.015,
+            (
+                "Metodología: estandarización únicamente en variables numéricas y agrupación de "
+                "categorías minoritarias (< 1 %). Sin duración de llamada; la contratación se "
+                "evalúa exclusivamente a posteriori."
+            ),
+            ha="center",
+            va="bottom",
+            fontsize=8.4,
+            color="#64748B",
+            style="italic",
+        )
+        fig.tight_layout(rect=(0.0, 0.055, 1.0, 0.895))
+        return _save_figure(fig, target_path)
+    finally:
+        plt.close(fig)
+
+
+def _resolve_segment_palette(segments: Sequence[dict[str, Any]]) -> dict[int, str]:
+    """Asigna colores semánticos coherentes con la figura 04 evitando colisiones."""
+    fallback_palette = [
+        COLOR_ACCENT,
+        COLOR_PRIMARY,
+        COLOR_MUTED,
+        COLOR_DANGER,
+        COLOR_WARNING,
+        COLOR_SECONDARY,
+    ]
+    used: set[str] = set()
+    mapping: dict[int, str] = {}
+    for seg in segments:
+        seg_id = int(seg["segment_id"])
+        lift_val = float(seg["lift"])
+        if lift_val >= 1.8:
+            preferred = COLOR_ACCENT
+        elif lift_val >= 1.2:
+            preferred = COLOR_PRIMARY
+        elif lift_val < 0.45 or float(seg.get("mean_campaign", 0.0)) >= 6.0:
+            preferred = COLOR_DANGER
+        else:
+            preferred = COLOR_MUTED
+
+        if preferred not in used:
+            color = preferred
+        else:
+            color = next((c for c in fallback_palette if c not in used), preferred)
+        used.add(color)
+        mapping[seg_id] = color
+    return mapping
+
+
+def _format_pca_drivers_caption(top_loadings: dict[str, list[dict[str, Any]]]) -> str:
+    """Resume los 3 principales pesos de PC1 y PC2 en español para el pie de figura."""
+    parts: list[str] = []
+    for axis_key, axis_name in (("pc1", "PC1"), ("pc2", "PC2")):
+        items = top_loadings.get(axis_key, [])[:3]
+        if items:
+            joined = ", ".join(
+                f"{item['business_label']} ({_format_es_number(float(item['loading']), 2)})"
+                for item in items
+            )
+            parts.append(f"Principales pesos {axis_name}: {joined}")
+    return " | ".join(parts)
+
+
+def plot_ex_ante_pca_projection(
+    segmentation: dict[str, Any],
+    output_path: Path | str | None = None,
+    *,
+    max_sample_size: int = DEFAULT_PCA_PLOT_MAX_SAMPLE,
+) -> Path:
+    """Genera la figura 05 EX-ANTE: dispersión PCA 2D por segmento S1–S4 con centroides."""
+    target_path = Path(output_path) if output_path is not None else FIGURES_DIR / FIGURE_EX_ANTE_PCA
+    meta = segmentation.get("metadata", {})
+    segments: list[dict[str, Any]] = segmentation.get("segments", [])
+    pca = segmentation.get("pca")
+    assignments_raw = segmentation.get("assignments")
+
+    fig, ax = plt.subplots(figsize=(13.6, 6.8))
+    try:
+        has_valid_pca = (
+            pca is not None
+            and segments
+            and assignments_raw is not None
+            and len(pca.get("coordinates", [])) > 0
+        )
+
+        if has_valid_pca:
+            coordinates = np.asarray(pca["coordinates"], dtype=float)
+            assignments = np.asarray(assignments_raw, dtype=int)
+            n_points = int(coordinates.shape[0])
+            random_state = int(pca.get("random_state", meta.get("random_state", 42)))
+
+            if max_sample_size > 0 and n_points > max_sample_size:
+                rng = np.random.default_rng(random_state)
+                sample_idx = np.sort(rng.choice(n_points, size=max_sample_size, replace=False))
+                coords_plot = coordinates[sample_idx]
+                assign_plot = assignments[sample_idx]
+                sampled = True
+            else:
+                coords_plot = coordinates
+                assign_plot = assignments
+                sampled = False
+
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+            ax.spines["left"].set_color("#94A3B8")
+            ax.spines["bottom"].set_color("#94A3B8")
+            ax.grid(True, linestyle="--", linewidth=0.65, color=COLOR_GRID, alpha=0.65)
+            ax.set_axisbelow(True)
+            ax.tick_params(axis="both", colors="#1E293B", labelsize=9.3)
+            ax.axhline(0.0, color="#94A3B8", linestyle=":", linewidth=0.95, zorder=1)
+            ax.axvline(0.0, color="#94A3B8", linestyle=":", linewidth=0.95, zorder=1)
+
+            palette = _resolve_segment_palette(segments)
+
+            # Pintamos primero los segmentos más grandes para que no oculten a los prioritarios
+            draw_order = sorted(
+                segments, key=lambda seg: (-int(seg["size"]), int(seg["segment_id"]))
+            )
+            for seg in draw_order:
+                seg_id = int(seg["segment_id"])
+                mask = assign_plot == seg_id
+                if not np.any(mask):
+                    continue
+                ax.scatter(
+                    coords_plot[mask, 0],
+                    coords_plot[mask, 1],
+                    s=18,
+                    alpha=0.42,
+                    color=palette[seg_id],
+                    edgecolors="none",
+                    zorder=2 if int(seg["size"]) == draw_order[0]["size"] else 3,
+                )
+
+            # Leyenda ordenada de S1 a Sk con métricas de negocio
+            legend_handles: list[Any] = []
+            for seg in segments:
+                seg_id = int(seg["segment_id"])
+                color = palette[seg_id]
+                rate_txt = _format_es_number(float(seg["conversion_rate_pct"]), 2)
+                lift_txt = _format_es_number(float(seg["lift"]), 2)
+                n_txt = _format_es_int(int(seg["size"]))
+                handle = ax.scatter(
+                    [],
+                    [],
+                    s=55,
+                    color=color,
+                    alpha=0.85,
+                    edgecolors="#0F172A",
+                    linewidths=0.6,
+                    label=(
+                        f"S{seg_id} · {seg['label']}\n"
+                        f"    n = {n_txt} · conv. {rate_txt} % ({lift_txt}×)"
+                    ),
+                )
+                legend_handles.append(handle)
+
+            # Centroides proyectados en el plano PCA
+            centroid_by_id = {int(c["segment_id"]): c for c in pca.get("centroids", [])}
+            for seg in segments:
+                seg_id = int(seg["segment_id"])
+                centroid = centroid_by_id.get(seg_id)
+                if centroid is None:
+                    continue
+                cx = float(centroid["pc1"])
+                cy = float(centroid["pc2"])
+                color = palette[seg_id]
+
+                ax.scatter(
+                    [cx],
+                    [cy],
+                    marker="D",
+                    s=205,
+                    color="white",
+                    edgecolors="none",
+                    zorder=5,
+                )
+                ax.scatter(
+                    [cx],
+                    [cy],
+                    marker="D",
+                    s=120,
+                    color=color,
+                    edgecolors="#0F172A",
+                    linewidths=1.4,
+                    zorder=6,
+                )
+                ax.annotate(
+                    f"S{seg_id}",
+                    xy=(cx, cy),
+                    xytext=(8, 8),
+                    textcoords="offset points",
+                    fontsize=9.2,
+                    fontweight="bold",
+                    color="#0F172A",
+                    zorder=7,
+                    bbox={
+                        "boxstyle": "round,pad=0.22",
+                        "facecolor": "white",
+                        "edgecolor": color,
+                        "linewidth": 1.1,
+                        "alpha": 0.94,
+                    },
+                )
+
+            # Margen extra en ejes para evitar recortes de etiquetas de centroides
+            x_vals = coords_plot[:, 0]
+            y_vals = coords_plot[:, 1]
+            x_span = max(float(x_vals.max() - x_vals.min()), 1.0)
+            y_span = max(float(y_vals.max() - y_vals.min()), 1.0)
+            ax.set_xlim(float(x_vals.min()) - 0.06 * x_span, float(x_vals.max()) + 0.09 * x_span)
+            ax.set_ylim(float(y_vals.min()) - 0.07 * y_span, float(y_vals.max()) + 0.11 * y_span)
+
+            var_pct = pca["explained_variance_pct"]
+            pc1_txt = _format_es_number(float(var_pct["pc1"]), 1)
+            pc2_txt = _format_es_number(float(var_pct["pc2"]), 1)
+            cum_txt = _format_es_number(float(var_pct["cumulative"]), 1)
+
+            ax.set_xlabel(
+                f"PC1 ({pc1_txt} % de varianza explicada)",
+                fontsize=10.2,
+                fontweight="bold",
+                color="#1E293B",
+                labelpad=8,
+            )
+            ax.set_ylabel(
+                f"PC2 ({pc2_txt} % de varianza explicada)",
+                fontsize=10.2,
+                fontweight="bold",
+                color="#1E293B",
+                labelpad=8,
+            )
+            ax.set_title(
+                "Dispersión de clientes y centroides proyectados (◆) en espacio EX-ANTE",
+                fontsize=11.3,
+                fontweight="bold",
+                color="#0F172A",
+                pad=12,
+            )
+            ax.legend(
+                handles=legend_handles,
+                title=f"Segmentos de negocio (S1–S{len(segments)})",
+                title_fontsize=9.4,
+                loc="upper left",
+                bbox_to_anchor=(1.02, 1.0),
+                frameon=True,
+                facecolor="white",
+                edgecolor="#E2E8F0",
+                fontsize=8.6,
+                labelspacing=0.9,
+                borderpad=0.8,
+            )
+
+            sample_note = (
+                f"Muestra determinista: {_format_es_int(len(coords_plot))} de "
+                f"{_format_es_int(n_points)} llamadas (semilla {random_state})"
+                if sampled
+                else f"Base completa: {_format_es_int(n_points)} llamadas"
+            )
+            subtitle_text = (
+                f"Varianza explicada: PC1 ({pc1_txt} %) + PC2 ({pc2_txt} %) = "
+                f"{cum_txt} % acumulada | {sample_note}"
+            )
+            drivers_caption = _format_pca_drivers_caption(pca.get("top_loadings", {}))
+            footer_text = (
+                f"{drivers_caption}\n"
+                "Proyección PCA sobre matriz EX-ANTE preprocesada (sin duración de llamada ni "
+                "variable objetivo y)."
+                if drivers_caption
+                else (
+                    "Proyección PCA sobre matriz EX-ANTE preprocesada (sin duración de llamada ni "
+                    "variable objetivo y)."
+                )
+            )
+        else:
+            _render_empty_panel(ax, "Proyección PCA 2D EX-ANTE")
+            subtitle_text = "Sin datos de proyección PCA disponibles"
+            footer_text = (
+                "Proyección PCA sobre matriz EX-ANTE preprocesada (sin duración de llamada ni "
+                "variable objetivo y)."
+            )
+
+        fig.suptitle(
+            "Proyección PCA 2D EX-ANTE — Mapa de Segmentos de Cartera",
+            fontsize=14,
+            fontweight="bold",
+            color="#0F172A",
+            y=0.98,
+        )
+        fig.text(
+            0.5,
+            0.922,
+            subtitle_text,
+            ha="center",
+            va="top",
+            fontsize=9.6,
+            color="#475569",
+        )
+        fig.text(
+            0.5,
+            0.014,
+            footer_text,
+            ha="center",
+            va="bottom",
+            fontsize=8.2,
+            color="#64748B",
+            style="italic",
+            linespacing=1.35,
+        )
+        fig.tight_layout(rect=(0.0, 0.065, 0.99, 0.895))
         return _save_figure(fig, target_path)
     finally:
         plt.close(fig)
