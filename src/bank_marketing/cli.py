@@ -23,9 +23,24 @@ from pathlib import Path
 import time
 
 from bank_marketing.analysis.eda import format_eda_report, run_business_eda
-from bank_marketing.analysis.visualizations import generate_executive_figures
+from bank_marketing.analysis.segmentation import (
+    format_segmentation_report,
+    run_customer_segmentation,
+)
+from bank_marketing.analysis.stats import (
+    DEFAULT_ALPHA,
+    format_stats_report,
+    run_inferential_stats,
+)
+from bank_marketing.analysis.visualizations import (
+    generate_executive_figures,
+    plot_ex_ante_customer_segmentation,
+    plot_ex_ante_pca_projection,
+)
 from bank_marketing.config import (
     BUSINESS_QUERIES_SQL_FILE,
+    FIGURE_EX_ANTE_PCA,
+    FIGURE_EX_ANTE_SEGMENTATION,
     FIGURES_DIR,
     RAW_DATA_FILE,
     SCHEMA_SQL_FILE,
@@ -343,6 +358,75 @@ def _execute_figures(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _execute_stats(args: argparse.Namespace) -> int:
+    stage_start = time.perf_counter()
+    logger.info("stage=stats status=start input=%s alpha=%.4f", args.input, args.alpha)
+    try:
+        normalized_df, _report = run_quality_gates(filepath=args.input)
+        stats_result = run_inferential_stats(normalized_df, alpha=args.alpha)
+    except Exception as exc:
+        return _handle_stage_exception("stats", exc, stage_start)
+
+    print(format_stats_report(stats_result, source_path=args.input))
+    logger.info(
+        "stage=stats status=ok elapsed_s=%.3f rows=%d contrasts=%d cat_tests=%d num_tests=%d",
+        time.perf_counter() - stage_start,
+        stats_result["metadata"]["total_rows"],
+        len(stats_result["key_contrasts"]),
+        len(stats_result["categorical_tests"]),
+        len(stats_result["numeric_tests"]),
+    )
+    return EXIT_OK
+
+
+def _execute_segment(args: argparse.Namespace) -> int:
+    stage_start = time.perf_counter()
+    logger.info(
+        "stage=segment status=start input=%s k=%s skip_figure=%s output_dir=%s",
+        args.input,
+        args.k,
+        args.skip_figure,
+        args.output_dir,
+    )
+    try:
+        normalized_df, _report = run_quality_gates(filepath=args.input)
+        segmentation = run_customer_segmentation(normalized_df, n_clusters=args.k)
+        figure_path: Path | None = None
+        pca_figure_path: Path | None = None
+        if not args.skip_figure:
+            figure_path = plot_ex_ante_customer_segmentation(
+                segmentation,
+                Path(args.output_dir) / FIGURE_EX_ANTE_SEGMENTATION,
+            )
+            pca_figure_path = plot_ex_ante_pca_projection(
+                segmentation,
+                Path(args.output_dir) / FIGURE_EX_ANTE_PCA,
+            )
+    except Exception as exc:
+        return _handle_stage_exception("segment", exc, stage_start)
+
+    print(
+        format_segmentation_report(
+            segmentation,
+            source_path=args.input,
+            figure_path=figure_path,
+            pca_figure_path=pca_figure_path,
+        )
+    )
+    logger.info(
+        "stage=segment status=ok elapsed_s=%.3f rows=%d k=%d silhouette=%.4f "
+        "pca_var_pct=%.2f figure=%s pca_figure=%s",
+        time.perf_counter() - stage_start,
+        segmentation["metadata"]["total_rows"],
+        segmentation["metadata"]["selected_k"],
+        segmentation["metadata"]["silhouette_score"],
+        segmentation["pca"]["explained_variance_pct"]["cumulative"],
+        str(figure_path) if figure_path is not None else "skipped",
+        str(pca_figure_path) if pca_figure_path is not None else "skipped",
+    )
+    return EXIT_OK
+
+
 def _execute_db_check(args: argparse.Namespace) -> int:
     stage_start = time.perf_counter()
     logger.info("stage=db_check status=start")
@@ -558,6 +642,61 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Directorio de salida para las figuras PNG.",
     )
     figures_parser.set_defaults(handler=_execute_figures)
+
+    stats_parser = subparsers.add_parser(
+        "stats",
+        parents=[common_log_parser],
+        help=(
+            "Valida quality gates y ejecuta el análisis de estadística inferencial EX-ANTE "
+            "(IC Wilson, contrastes Z, Chi-cuadrado + V de Cramér y Mann-Whitney U)."
+        ),
+    )
+    stats_parser.add_argument(
+        "--input",
+        type=Path,
+        default=RAW_DATA_FILE,
+        help="Ruta al archivo CSV de entrada.",
+    )
+    stats_parser.add_argument(
+        "--alpha",
+        type=float,
+        default=DEFAULT_ALPHA,
+        help=f"Nivel de significación estadística (por defecto {DEFAULT_ALPHA}).",
+    )
+    stats_parser.set_defaults(handler=_execute_stats)
+
+    segment_parser = subparsers.add_parser(
+        "segment",
+        parents=[common_log_parser],
+        help=(
+            "Valida quality gates, segmenta clientes EX-ANTE con K-Means y genera la "
+            "figura ejecutiva de segmentación."
+        ),
+    )
+    segment_parser.add_argument(
+        "--input",
+        type=Path,
+        default=RAW_DATA_FILE,
+        help="Ruta al archivo CSV de entrada.",
+    )
+    segment_parser.add_argument(
+        "--k",
+        type=int,
+        default=None,
+        help="Número fijo de segmentos K (si se omite, se selecciona por silueta en 3..6).",
+    )
+    segment_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=FIGURES_DIR,
+        help="Directorio de salida para la figura PNG de segmentación.",
+    )
+    segment_parser.add_argument(
+        "--skip-figure",
+        action="store_true",
+        help="Omite la generación del gráfico PNG de segmentación.",
+    )
+    segment_parser.set_defaults(handler=_execute_segment)
 
     db_check_parser = subparsers.add_parser(
         "db-check",

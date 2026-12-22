@@ -410,3 +410,57 @@ def test_cli_individual_subcommands_offline(
     assert main(["--log-level", "WARNING", "db-analytics", "--dry-run"]) == EXIT_OK
     out_analytics = capsys.readouterr().out
     assert "SIMULACIÓN LOCAL (dry-run)" in out_analytics
+
+    assert main(["stats", "--input", str(csv_path)]) == EXIT_OK
+    out_stats = capsys.readouterr().out
+    assert "Estadística Inferencial EX-ANTE" in out_stats
+
+    # Para `segment` usamos >= 4 filas distintas para permitir clustering k=2..3
+    seg_csv = tmp_path / "valid_segment.csv"
+    base_df = pd.read_csv(csv_path, sep=RAW_CSV_SEPARATOR)
+    extra_rows = pd.concat(
+        [
+            base_df,
+            base_df.assign(age=base_df["age"] + 10, campaign=5, euribor3m=1.25),
+        ],
+        ignore_index=True,
+    )
+    extra_rows.to_csv(seg_csv, sep=RAW_CSV_SEPARATOR, index=False)
+
+    seg_out_dir = tmp_path / "seg_figs"
+    assert (
+        main(
+            [
+                "segment",
+                "--input",
+                str(seg_csv),
+                "--k",
+                "3",
+                "--output-dir",
+                str(seg_out_dir),
+            ]
+        )
+        == EXIT_OK
+    )
+    out_segment = capsys.readouterr().out
+    assert "Segmentación EX-ANTE de Clientes (K-Means)" in out_segment
+    assert (seg_out_dir / "04_ex_ante_customer_segmentation.png").is_file()
+
+
+def test_cli_stats_and_segment_fail_fast_on_corrupt_csv(tmp_path: Path) -> None:
+    corrupt_csv = tmp_path / "empty.csv"
+    corrupt_csv.write_text("", encoding="utf-8")
+
+    assert main(["stats", "--input", str(corrupt_csv)]) == EXIT_QUALITY_GATE_ERROR
+    assert (
+        main(
+            [
+                "segment",
+                "--input",
+                str(corrupt_csv),
+                "--output-dir",
+                str(tmp_path / "unused_figs"),
+            ]
+        )
+        == EXIT_QUALITY_GATE_ERROR
+    )

@@ -6,13 +6,16 @@ import matplotlib
 import pandas as pd
 import pytest
 
+from bank_marketing.analysis.segmentation import run_customer_segmentation
 from bank_marketing.analysis.visualizations import (
     generate_executive_figures,
     main,
+    plot_ex_ante_customer_segmentation,
 )
 from bank_marketing.config import (
     FIGURE_EX_ANTE_CHANNEL_FATIGUE,
     FIGURE_EX_ANTE_MACRO_RISK,
+    FIGURE_EX_ANTE_SEGMENTATION,
     FIGURE_EX_POST_DURATION_COST,
 )
 from bank_marketing.data.audit import EXPECTED_RAW_COLUMNS, normalize_column_names
@@ -194,3 +197,35 @@ def test_cli_main_generates_three_pngs_from_synthetic_csv(
     for filename in EXPECTED_FIGURE_FILENAMES:
         assert filename in stdout
         _assert_valid_png(output_dir / filename)
+
+
+def test_plot_ex_ante_customer_segmentation_generates_valid_png(
+    synthetic_df: pd.DataFrame,
+    tmp_path: Path,
+) -> None:
+    segmentation = run_customer_segmentation(synthetic_df, n_clusters=3)
+    output_path = tmp_path / FIGURE_EX_ANTE_SEGMENTATION
+
+    result_path = plot_ex_ante_customer_segmentation(segmentation, output_path=output_path)
+
+    assert result_path == output_path
+    _assert_valid_png(result_path)
+
+
+def test_plot_ex_ante_customer_segmentation_handles_empty_segments(tmp_path: Path) -> None:
+    empty_segmentation = {
+        "metadata": {
+            "total_rows": 0,
+            "total_conversions": 0,
+            "global_conversion_rate_pct": 0.0,
+            "selected_k": 0,
+            "silhouette_score": 0.0,
+        },
+        "segments": [],
+    }
+    output_path = tmp_path / FIGURE_EX_ANTE_SEGMENTATION
+
+    result_path = plot_ex_ante_customer_segmentation(empty_segmentation, output_path=output_path)
+
+    assert result_path == output_path
+    _assert_valid_png(result_path)
