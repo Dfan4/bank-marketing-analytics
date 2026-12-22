@@ -78,10 +78,13 @@ bank-marketing-analytics/
 ├── src/
 │   └── bank_marketing/
 │       ├── __init__.py                             # Metadatos del paquete (__version__ = "0.1.0")
+│       ├── cli.py                                  # Orquestador CLI fail-fast de extremo a extremo (run y subcomandos)
 │       ├── config.py                               # Rutas centralizadas, archivos SQL y nombres de figuras
+│       ├── logging_utils.py                        # Logging estructurado estándar con sanitización de credenciales
 │       ├── data/
 │       │   ├── __init__.py
-│       │   └── audit.py                            # Ingesta solo lectura, validación de esquema y auditoría de calidad
+│       │   ├── audit.py                            # Ingesta solo lectura, validación de esquema y auditoría de calidad
+│       │   └── quality.py                          # Quality gates bloqueantes fail-fast (esquema, rangos y dominios)
 │       ├── analysis/
 │       │   ├── __init__.py
 │       │   ├── eda.py                              # EDA de negocio EX-ANTE y EX-POST en Pandas
@@ -95,11 +98,13 @@ bank-marketing-analytics/
     ├── __init__.py
     ├── test_smoke.py                               # Verificación base del paquete y estructura de directorios
     ├── test_data_audit.py                          # Pruebas unitarias sintéticas de audit.py
+    ├── test_data_quality.py                        # Pruebas offline de quality gates fail-fast y reglas de dominio
     ├── test_analysis_eda.py                        # Pruebas unitarias sintéticas de eda.py
     ├── test_analysis_visualizations.py             # Pruebas unitarias sintéticas de visualizations.py (tmp_path)
     ├── test_db_connection.py                       # Pruebas offline de parseo URL, TLS y saneamiento de credenciales
     ├── test_db_loader.py                           # Pruebas offline de DDL, COPY por bloques, idempotencia y rollback
-    └── test_db_analytics.py                        # Pruebas offline del validador solo lectura y bloqueo anti-leakage
+    ├── test_db_analytics.py                        # Pruebas offline del validador solo lectura y bloqueo anti-leakage
+    └── test_cli.py                                 # Pruebas offline del orquestador CLI, flags, exit codes y logging
 ```
 
 ---
@@ -133,7 +138,7 @@ La duración de la llamada (`duration`) solo se conoce tras colgar y está direc
 - **Doble garantía de solo lectura en SQL (`analytics.py`):**
   1. Validador estático de sentencia única que exige inicio con `SELECT` o `WITH`, prohíbe múltiples sentencias, bloques *dollar-quoted* (`$...$`), cláusulas de bloqueo (`FOR UPDATE` / `FOR SHARE`) y cualquier palabra clave de escritura, DDL o control transaccional (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `COPY`, `COMMIT`, `SET`, etc.).
   2. La ejecución analítica **nunca invoca `conn.commit()`** y ejecuta `conn.rollback()` al cierre para no dejar transacciones abiertas.
-- **Suite de pruebas automatizada:** **109 pruebas unitarias offline en memoria** (`pytest`), que cubren auditoría, EDA, generación de figuras, parseo seguro de URLs, TLS, `COPY` por bloques, idempotencia, `rollback` atómico, validador de solo lectura y bloqueo de `duration`, sin depender de red, credenciales reales ni del CSV local.
+- **Suite de pruebas automatizada:** **141 pruebas unitarias offline en memoria** (`pytest`), que cubren auditoría, *quality gates* fail-fast, EDA, generación de figuras, parseo seguro de URLs, TLS, `COPY` por bloques, idempotencia, `rollback` atómico, validador de solo lectura, bloqueo de `duration`, orquestador CLI y saneamiento de logs, sin depender de red, credenciales reales ni del CSV local.
 
 ---
 
@@ -247,79 +252,72 @@ cp .env.example .env
 Copy-Item .env.example .env
 ```
 
-### 5.3 Pipeline analítico local en Python (solo lectura)
+### 5.3 Ejecución unificada del pipeline (CLI)
 
-> **Nota sobre `PYTHONPATH`:** el proyecto utiliza estructura `src`-layout. `pytest` resuelve `src` automáticamente mediante `pytest.ini`; para invocar módulos con `python -m bank_marketing...` se indica `PYTHONPATH=src`.
+> **Nota sobre `PYTHONPATH`:** el proyecto utiliza estructura `src`-layout. `pytest` resuelve `src` automáticamente mediante `pytest.ini`; para invocar módulos con `python -m bank_marketing...` usa `PYTHONPATH=src` en Bash o `$env:PYTHONPATH="src";` en PowerShell.
 
-**Bash:**
+El comando principal orquesta el flujo completo en modo *fail-fast* (`audit + quality-gates` → `eda` → `figures` → `db-check` → `db-load` → `db-analytics`):
 
 ```bash
-# 1. Auditoría de calidad de datos (solo lectura)
-PYTHONPATH=src python -m bank_marketing.data.audit
+# Pipeline completo de extremo a extremo (requiere .env para etapas DB)
+PYTHONPATH=src python -m bank_marketing.cli run
 
-# 2. Análisis exploratorio de negocio (EX-ANTE y EX-POST)
-PYTHONPATH=src python -m bank_marketing.analysis.eda
+# Simulación local sin escribir figuras ni conectar a Neon DB
+PYTHONPATH=src python -m bank_marketing.cli run --dry-run
 
-# 3. Generación reproducible de los 3 gráficos PNG en reports/figures/
-PYTHONPATH=src python -m bank_marketing.analysis.visualizations
+# Solo flujo local omitiendo PostgreSQL (con nivel de detalle DEBUG)
+PYTHONPATH=src python -m bank_marketing.cli run --skip-db --log-level DEBUG
 ```
 
-**Windows (PowerShell):**
+En Windows (PowerShell):
 
 ```powershell
-# 1. Auditoría de calidad de datos (solo lectura)
-$env:PYTHONPATH="src"; python -m bank_marketing.data.audit
-
-# 2. Análisis exploratorio de negocio (EX-ANTE y EX-POST)
-$env:PYTHONPATH="src"; python -m bank_marketing.analysis.eda
-
-# 3. Generación reproducible de los 3 gráficos PNG en reports/figures/
-$env:PYTHONPATH="src"; python -m bank_marketing.analysis.visualizations
+$env:PYTHONPATH="src"; python -m bank_marketing.cli run --dry-run
 ```
 
-### 5.4 Validación local sin conexión (`--dry-run`) y ejecución real en PostgreSQL / Neon
+**Flags principales de `cli run`:**
 
-Los modos `--dry-run` validan esquema, particionado de bloques `COPY`, reglas de solo lectura y aislamiento anti-*data-leakage* **sin leer `.env` ni abrir conexión a red**.
+| Flag | Descripción |
+| --- | --- |
+| `--input <ruta>` | Ruta al CSV de entrada (por defecto `data/raw/bank-additional-full.csv`). |
+| `--dry-run` | Valida *quality gates*, EDA, preparación relacional, DDL y catálogo SQL sin escribir figuras en disco ni conectar a Neon DB. |
+| `--skip-db` | Ejecuta únicamente las etapas locales omitiendo `db-check`, `db-load` y `db-analytics`. |
+| `--skip-figures` | Omite la generación de las 3 figuras PNG en `reports/figures/`. |
+| `--log-level {INFO,DEBUG,WARNING}` | Controla el nivel del logging estructurado (por defecto `INFO`), siempre con credenciales saneadas. |
 
-**Bash:**
+**Códigos de salida:**
+
+- **`0`:** ejecución completada correctamente.
+- **`1`:** fallo de etapa o infraestructura (archivo inexistente, error de conexión/SQL o fallo inesperado).
+- **`3`:** fallo de *quality gate* (esquema, tipos, rangos o dominios inválidos; corta el flujo antes de figuras y base de datos).
+
+### 5.4 Ejecución por módulos individuales (opcional)
+
+Cada etapa puede invocarse también de forma aislada (`PYTHONPATH=src` en Bash o `$env:PYTHONPATH="src";` en PowerShell):
 
 ```bash
-# Validación local sin conexión (--dry-run)
+# Etapas locales
+PYTHONPATH=src python -m bank_marketing.data.audit
+PYTHONPATH=src python -m bank_marketing.analysis.eda
+PYTHONPATH=src python -m bank_marketing.analysis.visualizations
+
+# Validación sin conexión (--dry-run) y ejecución directa contra PostgreSQL / Neon
 PYTHONPATH=src python -m bank_marketing.db.loader --dry-run
 PYTHONPATH=src python -m bank_marketing.db.analytics --dry-run
-
-# Ejecución real contra PostgreSQL / Neon (requiere .env configurado)
 PYTHONPATH=src python -m bank_marketing.db.connection
 PYTHONPATH=src python -m bank_marketing.db.loader
-PYTHONPATH=src python -m bank_marketing.db.analytics
-
-# (Opcional) Ejecutar bloques específicos del catálogo SQL (ejemplo: Bloque 4)
 PYTHONPATH=src python -m bank_marketing.db.analytics --block 4
 ```
 
-**Windows (PowerShell):**
-
-```powershell
-# Validación local sin conexión (--dry-run)
-$env:PYTHONPATH="src"; python -m bank_marketing.db.loader --dry-run
-$env:PYTHONPATH="src"; python -m bank_marketing.db.analytics --dry-run
-
-# Ejecución real contra PostgreSQL / Neon (requiere .env configurado)
-$env:PYTHONPATH="src"; python -m bank_marketing.db.connection
-$env:PYTHONPATH="src"; python -m bank_marketing.db.loader
-$env:PYTHONPATH="src"; python -m bank_marketing.db.analytics
-
-# (Opcional) Ejecutar bloques específicos del catálogo SQL (ejemplo: Bloque 4)
-$env:PYTHONPATH="src"; python -m bank_marketing.db.analytics --block 4
-```
-
-### 5.5 Validación con pruebas unitarias offline
-
-Ejecuta la suite completa (**109 pruebas unitarias en memoria**, sin acceso a red, `.env` ni CSV real):
+### 5.5 Validación
 
 ```bash
 python -m pytest -v
 ```
+
+- **Pruebas unitarias offline (`pytest`):** **141 tests** en memoria (sin red, `.env` ni CSV real) cubriendo auditoría, *quality gates*, EDA, figuras, conexión TLS, `loader`, `analytics`, `cli` y saneamiento de logs.
+- **Idempotencia real en Neon DB:** doble ejecución consecutiva de `PYTHONPATH=src python -m bank_marketing.cli run` contra PostgreSQL (Neon) con conteos estables y sin duplicados (**375** filas en `macro_indicators`, **41.188** en `clients` y **41.188** en `campaigns`).
+- **Fail-fast con CSV corrupto:** ejecución de `cli run --input <csv_corrupto>` abortada en la etapa de *quality gates* con código de salida **`3`**, sin generar figuras ni tocar Neon DB.
 
 ---
 

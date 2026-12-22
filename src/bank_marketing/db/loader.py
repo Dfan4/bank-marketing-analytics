@@ -36,6 +36,35 @@ from bank_marketing.data.audit import (
     load_raw_data,
     normalize_column_names,
 )
+from bank_marketing.data.quality import (
+    ALLOWED_CONTACT,
+    ALLOWED_DAYS_OF_WEEK,
+    ALLOWED_EDUCATION,
+    ALLOWED_JOBS,
+    ALLOWED_MARITAL,
+    ALLOWED_MONTHS,
+    ALLOWED_POUTCOME,
+    ALLOWED_TARGET_VALUES,
+    ALLOWED_YES_NO_UNKNOWN,
+    CATEGORICAL_DOMAINS as _CATEGORICAL_DOMAINS,
+    EXPECTED_NORMALIZED_COLUMNS,
+    INTEGER_COLUMNS as _INTEGER_COLUMNS,
+    MACRO_DECIMAL_SCALES,
+    MACRO_VALUE_COLUMNS,
+    MAX_PDAYS,
+    MAX_VALID_AGE,
+    MAX_EURIBOR3M,
+    MIN_CAMPAIGN_CONTACTS,
+    MIN_DURATION_SECONDS,
+    MIN_EURIBOR3M,
+    MIN_PDAYS,
+    MIN_PREVIOUS_CONTACTS,
+    MIN_VALID_AGE,
+    require_expected_columns as _require_expected_columns,
+    validate_and_coerce_integers as _validate_and_coerce_integers,
+    validate_and_coerce_macro as _validate_and_coerce_macro,
+    validate_quality_rules as _validate_quality_rules,
+)
 from bank_marketing.db.connection import (
     DatabaseConfigError,
     DatabaseConnectionError,
@@ -47,30 +76,6 @@ from bank_marketing.db.connection import (
 
 DEFAULT_BATCH_SIZE = 5000
 
-MIN_VALID_AGE = 16
-MAX_VALID_AGE = 120
-MIN_CAMPAIGN_CONTACTS = 1
-MIN_PDAYS = 0
-MAX_PDAYS = PDAYS_NOT_CONTACTED_VALUE
-MIN_PREVIOUS_CONTACTS = 0
-MIN_DURATION_SECONDS = 0
-MIN_EURIBOR3M = -5.0
-MAX_EURIBOR3M = 30.0
-
-MACRO_VALUE_COLUMNS: tuple[str, ...] = (
-    "emp_var_rate",
-    "cons_price_idx",
-    "cons_conf_idx",
-    "euribor3m",
-    "nr_employed",
-)
-MACRO_DECIMAL_SCALES: dict[str, int] = {
-    "emp_var_rate": 1,
-    "cons_price_idx": 3,
-    "cons_conf_idx": 1,
-    "euribor3m": 3,
-    "nr_employed": 1,
-}
 MACRO_STAGING_COLUMNS: tuple[str, ...] = ("staging_macro_id", *MACRO_VALUE_COLUMNS)
 
 CLIENT_COLUMNS: tuple[str, ...] = (
@@ -97,85 +102,6 @@ CAMPAIGN_STAGING_COLUMNS: tuple[str, ...] = (
     "poutcome",
     "duration",
     "y",
-)
-
-EXPECTED_NORMALIZED_COLUMNS: tuple[str, ...] = tuple(
-    col.replace(".", "_") for col in EXPECTED_RAW_COLUMNS
-)
-
-ALLOWED_JOBS: frozenset[str] = frozenset(
-    {
-        "admin.",
-        "blue-collar",
-        "entrepreneur",
-        "housemaid",
-        "management",
-        "retired",
-        "self-employed",
-        "services",
-        "student",
-        "technician",
-        "unemployed",
-        "unknown",
-    }
-)
-ALLOWED_MARITAL: frozenset[str] = frozenset(
-    {"divorced", "married", "single", "unknown"}
-)
-ALLOWED_EDUCATION: frozenset[str] = frozenset(
-    {
-        "basic.4y",
-        "basic.6y",
-        "basic.9y",
-        "high.school",
-        "illiterate",
-        "professional.course",
-        "university.degree",
-        "unknown",
-    }
-)
-ALLOWED_YES_NO_UNKNOWN: frozenset[str] = frozenset({"no", "yes", "unknown"})
-ALLOWED_CONTACT: frozenset[str] = frozenset({"cellular", "telephone"})
-ALLOWED_MONTHS: frozenset[str] = frozenset(
-    {
-        "jan",
-        "feb",
-        "mar",
-        "apr",
-        "may",
-        "jun",
-        "jul",
-        "aug",
-        "sep",
-        "oct",
-        "nov",
-        "dec",
-    }
-)
-ALLOWED_DAYS_OF_WEEK: frozenset[str] = frozenset({"mon", "tue", "wed", "thu", "fri"})
-ALLOWED_POUTCOME: frozenset[str] = frozenset({"failure", "nonexistent", "success"})
-ALLOWED_TARGET_VALUES: frozenset[str] = frozenset({"no", "yes"})
-
-_CATEGORICAL_DOMAINS: dict[str, frozenset[str]] = {
-    "job": ALLOWED_JOBS,
-    "marital": ALLOWED_MARITAL,
-    "education": ALLOWED_EDUCATION,
-    "credit_default": ALLOWED_YES_NO_UNKNOWN,
-    "housing": ALLOWED_YES_NO_UNKNOWN,
-    "loan": ALLOWED_YES_NO_UNKNOWN,
-    "contact": ALLOWED_CONTACT,
-    "month": ALLOWED_MONTHS,
-    "day_of_week": ALLOWED_DAYS_OF_WEEK,
-    "poutcome": ALLOWED_POUTCOME,
-    "y": ALLOWED_TARGET_VALUES,
-}
-
-_INTEGER_COLUMNS: tuple[str, ...] = (
-    "age",
-    "campaign",
-    "pdays",
-    "previous",
-    "duration",
 )
 
 _STAGING_SETUP_STATEMENTS: tuple[str, ...] = (
@@ -449,89 +375,6 @@ def split_sql_statements(sql_text: str) -> list[str]:
         statements.append(trailing)
 
     return statements
-
-
-def _require_expected_columns(df: pd.DataFrame) -> None:
-    """Valida que existan todas las columnas normalizadas requeridas."""
-    actual = set(df.columns)
-    missing = [col for col in EXPECTED_NORMALIZED_COLUMNS if col not in actual]
-    if missing:
-        raise ValueError(
-            f"Faltan columnas requeridas para la carga relacional ({len(missing)}): {missing}."
-        )
-
-
-def _validate_and_coerce_integers(df: pd.DataFrame) -> pd.DataFrame:
-    """Valida y convierte a entero estricto las columnas enteras del dataset."""
-    out = df.copy()
-    for col in _INTEGER_COLUMNS:
-        numeric = pd.to_numeric(out[col], errors="coerce")
-        if numeric.isna().any():
-            raise ValueError(f"La columna '{col}' contiene valores nulos o no numéricos.")
-        if not (numeric % 1 == 0).all():
-            raise ValueError(f"La columna '{col}' contiene valores decimales no enteros.")
-        out[col] = numeric.astype("int64")
-    return out
-
-
-def _validate_and_coerce_macro(df: pd.DataFrame) -> pd.DataFrame:
-    """Valida y redondea a su escala exacta los 5 indicadores macroeconómicos."""
-    out = df.copy()
-    for col in MACRO_VALUE_COLUMNS:
-        numeric = pd.to_numeric(out[col], errors="coerce")
-        if numeric.isna().any():
-            raise ValueError(
-                f"La columna macroeconómica '{col}' contiene valores nulos o no numéricos."
-            )
-        scale = MACRO_DECIMAL_SCALES[col]
-        out[col] = numeric.round(scale)
-    return out
-
-
-def _validate_quality_rules(df: pd.DataFrame) -> None:
-    """Ejecuta validaciones fail-fast alineadas con los CHECK de sql/schema.sql."""
-    if df.empty:
-        raise ValueError("El DataFrame de entrada está vacío; no hay registros para cargar.")
-
-    if ((df["age"] < MIN_VALID_AGE) | (df["age"] > MAX_VALID_AGE)).any():
-        raise ValueError(
-            f"Valores inválidos en 'age': deben estar entre {MIN_VALID_AGE} y {MAX_VALID_AGE}."
-        )
-    if (df["campaign"] < MIN_CAMPAIGN_CONTACTS).any():
-        raise ValueError(
-            f"Valores inválidos en 'campaign': deben ser >= {MIN_CAMPAIGN_CONTACTS}."
-        )
-    if ((df["pdays"] < MIN_PDAYS) | (df["pdays"] > MAX_PDAYS)).any():
-        raise ValueError(
-            f"Valores inválidos en 'pdays': deben estar entre {MIN_PDAYS} y {MAX_PDAYS}."
-        )
-    if (df["previous"] < MIN_PREVIOUS_CONTACTS).any():
-        raise ValueError(
-            f"Valores inválidos en 'previous': deben ser >= {MIN_PREVIOUS_CONTACTS}."
-        )
-    if (df["duration"] < MIN_DURATION_SECONDS).any():
-        raise ValueError(
-            f"Valores inválidos en 'duration': deben ser >= {MIN_DURATION_SECONDS}."
-        )
-    if (df["cons_price_idx"] <= 0).any():
-        raise ValueError("Valores inválidos en 'cons_price_idx': deben ser > 0.")
-    if ((df["euribor3m"] < MIN_EURIBOR3M) | (df["euribor3m"] > MAX_EURIBOR3M)).any():
-        raise ValueError(
-            f"Valores inválidos en 'euribor3m': deben estar entre "
-            f"{MIN_EURIBOR3M} y {MAX_EURIBOR3M}."
-        )
-    if (df["nr_employed"] <= 0).any():
-        raise ValueError("Valores inválidos en 'nr_employed': deben ser > 0.")
-
-    for col, allowed in _CATEGORICAL_DOMAINS.items():
-        series = df[col]
-        if series.isna().any():
-            raise ValueError(f"La columna '{col}' contiene valores nulos.")
-        invalid_values = sorted(set(series.unique()) - allowed)
-        if invalid_values:
-            raise ValueError(
-                f"Valores no permitidos en '{col}': {invalid_values}."
-            )
 
 
 def prepare_relational_tables(df: pd.DataFrame) -> PreparedTables:
