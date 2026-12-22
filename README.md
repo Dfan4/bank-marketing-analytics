@@ -285,11 +285,15 @@ $env:PYTHONPATH="src"; python -m bank_marketing.cli run --dry-run
 | `--skip-figures` | Omite la generación de las 3 figuras PNG en `reports/figures/`. |
 | `--log-level {INFO,DEBUG,WARNING}` | Controla el nivel del logging estructurado (por defecto `INFO`), siempre con credenciales saneadas. |
 
-**Códigos de salida:**
+**Códigos de salida deterministas:**
 
-- **`0`:** ejecución completada correctamente.
-- **`1`:** fallo de etapa o infraestructura (archivo inexistente, error de conexión/SQL o fallo inesperado).
-- **`3`:** fallo de *quality gate* (esquema, tipos, rangos o dominios inválidos; corta el flujo antes de figuras y base de datos).
+| Código | Significado |
+| :---: | --- |
+| `0` | Pipeline completado sin errores bloqueantes. |
+| `1` | Fallo operativo o de infraestructura (p. ej. timeout o caída temporal de Neon DB); susceptible de reintento automático. |
+| `3` | Fallo de *quality gate* en los datos (esquema, nulos, rangos o dominio inválido); corte *fail-fast* sin reintentar hasta corregir el origen. |
+
+Nota: el código `2` queda reservado por `argparse` para errores de uso de CLI.
 
 ### 5.4 Ejecución por módulos individuales (opcional)
 
