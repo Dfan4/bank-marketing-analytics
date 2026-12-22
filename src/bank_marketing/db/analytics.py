@@ -152,9 +152,7 @@ def load_business_queries_sql(
     """Lee el archivo del catálogo de consultas SQL en modo solo lectura."""
     path = Path(sql_path)
     if not path.is_file():
-        raise FileNotFoundError(
-            f"No se encontró el catálogo de consultas SQL: {path}"
-        )
+        raise FileNotFoundError(f"No se encontró el catálogo de consultas SQL: {path}")
     return path.read_text(encoding="utf-8")
 
 
@@ -269,9 +267,7 @@ def validate_business_query(query: BusinessQuery) -> BusinessQuery:
             f"La consulta '{query.query_id}' debe definir '@block_title'."
         )
     if not query.title.strip():
-        raise ReadOnlyQueryValidationError(
-            f"La consulta '{query.query_id}' debe definir '@title'."
-        )
+        raise ReadOnlyQueryValidationError(f"La consulta '{query.query_id}' debe definir '@title'.")
     if query.scope not in VALID_SCOPES:
         raise ReadOnlyQueryValidationError(
             f"La consulta '{query.query_id}' tiene un '@scope' inválido "
@@ -339,8 +335,7 @@ def _finalize_parsed_query(
         block_num = int(metadata["block"])
     except ValueError:
         raise ReadOnlyQueryValidationError(
-            f"La consulta '{metadata['id']}' tiene un '@block' no numérico: "
-            f"'{metadata['block']}'."
+            f"La consulta '{metadata['id']}' tiene un '@block' no numérico: '{metadata['block']}'."
         ) from None
 
     scope_raw = metadata["scope"].strip().upper()
@@ -423,9 +418,7 @@ def validate_query_catalog(
 ) -> list[BusinessQuery]:
     """Valida unicidad de IDs, reglas individuales y cobertura de los 5 bloques."""
     if not queries:
-        raise ReadOnlyQueryValidationError(
-            "El catálogo SQL no contiene ninguna consulta válida."
-        )
+        raise ReadOnlyQueryValidationError("El catálogo SQL no contiene ninguna consulta válida.")
 
     validated: list[BusinessQuery] = []
     seen_ids: set[str] = set()
@@ -503,8 +496,7 @@ def execute_business_queries(
             secrets=secrets_to_redact,
         )
         raise DatabaseAnalyticsError(
-            f"Error al ejecutar la consulta '{current_query_id}' en PostgreSQL: "
-            f"{sanitized_detail}"
+            f"Error al ejecutar la consulta '{current_query_id}' en PostgreSQL: {sanitized_detail}"
         ) from None
     finally:
         try:
@@ -625,8 +617,7 @@ def _format_result_table(result: QueryResult) -> list[str]:
         return ["  (Sin registros)"]
 
     formatted_rows = [
-        [_format_cell(val, col) for val, col in zip(row, result.columns)]
-        for row in result.rows
+        [_format_cell(val, col) for val, col in zip(row, result.columns)] for row in result.rows
     ]
     col_numeric = [
         any(_is_numeric_value(row[idx]) for row in result.rows if row[idx] is not None)
@@ -685,9 +676,7 @@ def format_dry_run_report(summary: dict[str, Any]) -> str:
             lines.append(f"[BLOQUE {query.block}] {query.block_title}")
             if query.scope == "EX-POST":
                 lines.append(f"  ! {EX_POST_LEAKAGE_WARNING}")
-        scope_tag = (
-            "EX-POST / DATA LEAKAGE" if query.scope == "EX-POST" else "EX-ANTE"
-        )
+        scope_tag = "EX-POST / DATA LEAKAGE" if query.scope == "EX-POST" else "EX-ANTE"
         lines.append(f"  - {query.query_id} [{scope_tag}]: {query.title}")
         lines.append(f"    {query.description}")
 
@@ -718,9 +707,7 @@ def format_analytics_report(summary: dict[str, Any]) -> str:
             if query.scope == "EX-POST":
                 lines.append(f"  ! {EX_POST_LEAKAGE_WARNING}")
 
-        scope_tag = (
-            "EX-POST / DATA LEAKAGE" if query.scope == "EX-POST" else "EX-ANTE"
-        )
+        scope_tag = "EX-POST / DATA LEAKAGE" if query.scope == "EX-POST" else "EX-ANTE"
         lines.append("")
         lines.append(f"--- {query.query_id} [{scope_tag}] :: {query.title} ---")
         lines.append(f"Detalle: {query.description}")
@@ -741,17 +728,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--sql-file",
         type=Path,
         default=BUSINESS_QUERIES_SQL_FILE,
-        help=(
-            "Ruta al catálogo de consultas SQL "
-            "(por defecto sql/business_queries.sql)."
-        ),
+        help=("Ruta al catálogo de consultas SQL (por defecto sql/business_queries.sql)."),
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help=(
-            "Valida y lista las consultas localmente sin leer .env ni abrir "
-            "conexión a PostgreSQL."
+            "Valida y lista las consultas localmente sin leer .env ni abrir conexión a PostgreSQL."
         ),
     )
     parser.add_argument(
@@ -761,8 +744,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="append",
         dest="blocks",
         help=(
-            "Ejecuta o lista únicamente el bloque indicado (1..5). "
-            "Puede repetirse varias veces."
+            "Ejecuta o lista únicamente el bloque indicado (1..5). Puede repetirse varias veces."
         ),
     )
     parser.add_argument(

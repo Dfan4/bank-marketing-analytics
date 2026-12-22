@@ -138,9 +138,9 @@ def _assert_valid_png(path: Path) -> None:
     assert path.is_file(), f"No se encontró la figura esperada: {path}"
     raw_bytes = path.read_bytes()
     assert len(raw_bytes) > 0, f"La figura generada está vacía: {path}"
-    assert raw_bytes.startswith(
-        PNG_MAGIC_HEADER
-    ), f"El archivo no tiene cabecera PNG válida: {path}"
+    assert raw_bytes.startswith(PNG_MAGIC_HEADER), (
+        f"El archivo no tiene cabecera PNG válida: {path}"
+    )
 
 
 def test_matplotlib_uses_non_interactive_agg_backend() -> None:

@@ -153,9 +153,7 @@ def _annotate_conversion_bars(
 
 def _compute_rate_ylim(rows: Sequence[dict[str, Any]], baseline_pct: float) -> float:
     """Calcula un límite superior del eje Y con holgura suficiente para etiquetas."""
-    max_rate = max(
-        [float(row["conversion_rate_pct"]) for row in rows] + [baseline_pct, 1.0]
-    )
+    max_rate = max([float(row["conversion_rate_pct"]) for row in rows] + [baseline_pct, 1.0])
     return max(max_rate * 1.32, 5.0)
 
 
@@ -232,8 +230,7 @@ def plot_ex_ante_channel_and_fatigue(
                 "6+": COLOR_DANGER,
             }
             colors = [
-                fatigue_palette.get(str(row["segment"]), COLOR_SECONDARY)
-                for row in fatigue_rows
+                fatigue_palette.get(str(row["segment"]), COLOR_SECONDARY) for row in fatigue_rows
             ]
             x_positions = np.arange(len(fatigue_rows))
             bars = ax_fatigue.bar(
@@ -335,8 +332,7 @@ def plot_ex_ante_macro_and_risk(
                 ">= 4%": COLOR_MUTED,
             }
             colors = [
-                euribor_palette.get(str(row["segment"]), COLOR_SECONDARY)
-                for row in euribor_rows
+                euribor_palette.get(str(row["segment"]), COLOR_SECONDARY) for row in euribor_rows
             ]
             x_positions = np.arange(len(euribor_rows))
             bars = ax_macro.bar(
@@ -384,10 +380,7 @@ def plot_ex_ante_macro_and_risk(
                 "unknown": COLOR_WARNING,
                 "yes": COLOR_DANGER,
             }
-            colors = [
-                default_palette.get(str(row["segment"]), COLOR_MUTED)
-                for row in default_rows
-            ]
+            colors = [default_palette.get(str(row["segment"]), COLOR_MUTED) for row in default_rows]
             x_positions = np.arange(len(default_rows))
             bars = ax_risk.bar(
                 x_positions,
@@ -457,9 +450,7 @@ def plot_ex_post_call_duration_cost(
     total_calls = int(summary["total_calls"])
     baseline_pct = float(summary["conversion_rate_pct"])
     total_hours = float(ex_post["total_duration_hours"])
-    duration_by_outcome: dict[str, dict[str, int | float]] = ex_post[
-        "duration_by_outcome"
-    ]
+    duration_by_outcome: dict[str, dict[str, int | float]] = ex_post["duration_by_outcome"]
 
     outcomes = ("no", "yes")
     has_data = total_calls > 0 and total_hours > 0.0
@@ -470,12 +461,8 @@ def plot_ex_post_call_duration_cost(
             # Panel izquierdo: reparto de horas totales de call center
             _style_axis(ax_hours)
             x_positions = np.arange(len(outcomes))
-            hours_values = [
-                float(duration_by_outcome[o]["total_hours"]) for o in outcomes
-            ]
-            hours_shares = [
-                float(duration_by_outcome[o]["hours_share_pct"]) for o in outcomes
-            ]
+            hours_values = [float(duration_by_outcome[o]["total_hours"]) for o in outcomes]
+            hours_shares = [float(duration_by_outcome[o]["hours_share_pct"]) for o in outcomes]
             call_counts = [int(duration_by_outcome[o]["calls"]) for o in outcomes]
             colors = [COLOR_MUTED, COLOR_ACCENT]
 
@@ -491,12 +478,8 @@ def plot_ex_post_call_duration_cost(
             max_hours = max(hours_values + [1.0])
             ax_hours.set_ylim(0, max_hours * 1.34)
             ax_hours.set_xticks(x_positions)
-            ax_hours.set_xticklabels(
-                [OUTCOME_DISPLAY_LABELS[o] for o in outcomes], fontsize=9.8
-            )
-            ax_hours.set_ylabel(
-                "Horas totales de call center", fontsize=10, color="#1E293B"
-            )
+            ax_hours.set_xticklabels([OUTCOME_DISPLAY_LABELS[o] for o in outcomes], fontsize=9.8)
+            ax_hours.set_ylabel("Horas totales de call center", fontsize=10, color="#1E293B")
             ax_hours.set_title(
                 f"Reparto de horas totales ({total_hours:,.1f} h acumuladas)",
                 fontsize=11.3,
@@ -530,9 +513,7 @@ def plot_ex_post_call_duration_cost(
             # Panel derecho: duración media y mediana por llamada (evidencia de Data Leakage)
             _style_axis(ax_duration)
             means = [float(duration_by_outcome[o]["mean_seconds"]) for o in outcomes]
-            medians = [
-                float(duration_by_outcome[o]["median_seconds"]) for o in outcomes
-            ]
+            medians = [float(duration_by_outcome[o]["median_seconds"]) for o in outcomes]
             bar_width = 0.34
             bars_mean = ax_duration.bar(
                 x_positions - bar_width / 2.0,
@@ -564,9 +545,7 @@ def plot_ex_post_call_duration_cost(
                 ],
                 fontsize=9.3,
             )
-            ax_duration.set_ylabel(
-                "Duración por llamada (segundos)", fontsize=10, color="#1E293B"
-            )
+            ax_duration.set_ylabel("Duración por llamada (segundos)", fontsize=10, color="#1E293B")
             ax_duration.set_title(
                 "Duración media vs. mediana por resultado",
                 fontsize=11.3,
@@ -673,19 +652,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--path",
         type=Path,
         default=RAW_DATA_FILE,
-        help=(
-            "Ruta al archivo CSV de entrada "
-            "(por defecto data/raw/bank-additional-full.csv)."
-        ),
+        help=("Ruta al archivo CSV de entrada (por defecto data/raw/bank-additional-full.csv)."),
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=FIGURES_DIR,
-        help=(
-            "Directorio donde se exportarán las 3 figuras PNG "
-            "(por defecto reports/figures)."
-        ),
+        help=("Directorio donde se exportarán las 3 figuras PNG (por defecto reports/figures)."),
     )
     return parser
 

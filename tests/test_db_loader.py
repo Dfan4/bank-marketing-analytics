@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import copy
 import csv
 import io
@@ -16,8 +17,8 @@ import bank_marketing.db.connection as db_connection
 from bank_marketing.db.loader import (
     CAMPAIGN_STAGING_COLUMNS,
     CLIENT_COLUMNS,
-    DatabaseLoadError,
     MACRO_STAGING_COLUMNS,
+    DatabaseLoadError,
     format_load_report,
     iter_csv_batch_streams,
     load_schema_sql,
@@ -319,9 +320,7 @@ class _InMemoryPostgresCursor:
             return
 
         if upper.startswith("INSERT INTO CAMPAIGNS"):
-            for row in sorted(
-                self._conn.tmp_campaigns, key=lambda item: item["campaign_id"]
-            ):
+            for row in sorted(self._conn.tmp_campaigns, key=lambda item: item["campaign_id"]):
                 macro_key = self._conn.tmp_macro[row["staging_macro_id"]]
                 macro_id = self._conn.state.macro_by_key[macro_key]
                 assert row["client_id"] in self._conn.state.clients, (
@@ -471,7 +470,9 @@ def test_split_sql_statements_handles_quotes_comments_and_unclosed_errors() -> N
 # ---------------------------------------------------------------------------
 
 
-def test_prepare_relational_tables_preserves_duplicates_unknowns_pdays_999_and_macro_dedup() -> None:
+def test_prepare_relational_tables_preserves_duplicates_unknowns_pdays_999_and_macro_dedup() -> (
+    None
+):
     raw_df = _build_synthetic_raw_df()
     prepared = prepare_relational_tables(raw_df)
 
@@ -501,17 +502,19 @@ def test_prepare_relational_tables_preserves_duplicates_unknowns_pdays_999_and_m
     assert int(prepared.campaigns.loc[3, "pdays"]) == 6
 
     # Filas 0 y 3 comparten el mismo contexto macro; filas 1, 2 y 4 comparten el otro
-    assert prepared.campaigns.loc[0, "staging_macro_id"] == prepared.campaigns.loc[
-        3, "staging_macro_id"
-    ]
+    assert (
+        prepared.campaigns.loc[0, "staging_macro_id"]
+        == prepared.campaigns.loc[3, "staging_macro_id"]
+    )
     assert (
         prepared.campaigns.loc[1, "staging_macro_id"]
         == prepared.campaigns.loc[2, "staging_macro_id"]
         == prepared.campaigns.loc[4, "staging_macro_id"]
     )
-    assert prepared.campaigns.loc[0, "staging_macro_id"] != prepared.campaigns.loc[
-        1, "staging_macro_id"
-    ]
+    assert (
+        prepared.campaigns.loc[0, "staging_macro_id"]
+        != prepared.campaigns.loc[1, "staging_macro_id"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -561,18 +564,14 @@ def test_prepare_relational_tables_rejects_empty_or_missing_columns() -> None:
 def test_iter_csv_batch_streams_produces_bytesio_batches_with_fixed_macro_scales() -> None:
     prepared = prepare_relational_tables(_build_synthetic_raw_df())
 
-    client_batches = list(
-        iter_csv_batch_streams(prepared.clients, CLIENT_COLUMNS, batch_size=2)
-    )
+    client_batches = list(iter_csv_batch_streams(prepared.clients, CLIENT_COLUMNS, batch_size=2))
     assert [count for count, _ in client_batches] == [2, 2, 1]
     for _count, stream in client_batches:
         assert isinstance(stream, io.BytesIO)
         assert hasattr(stream, "read")
 
     macro_batches = list(
-        iter_csv_batch_streams(
-            prepared.macro_indicators, MACRO_STAGING_COLUMNS, batch_size=10
-        )
+        iter_csv_batch_streams(prepared.macro_indicators, MACRO_STAGING_COLUMNS, batch_size=10)
     )
     assert len(macro_batches) == 1
     csv_text = macro_batches[0][1].read().decode("utf-8")
@@ -623,11 +622,15 @@ def test_load_tables_to_db_uses_batched_copy_and_is_strictly_idempotent() -> Non
 
     assert conn_run2.commit_count == 1
     assert conn_run2.rollback_count == 0
-    assert result_run2["db_counts"] == result_run1["db_counts"] == {
-        "macro_indicators": 2,
-        "clients": 5,
-        "campaigns": 5,
-    }
+    assert (
+        result_run2["db_counts"]
+        == result_run1["db_counts"]
+        == {
+            "macro_indicators": 2,
+            "clients": 5,
+            "campaigns": 5,
+        }
+    )
     assert shared_state.macro_by_id == snapshot_after_run1["macro_by_id"]
     assert shared_state.clients == snapshot_after_run1["clients"]
     assert shared_state.campaigns == snapshot_after_run1["campaigns"]
@@ -650,9 +653,7 @@ def test_load_tables_to_db_rolls_back_atomically_and_sanitizes_secrets_on_error(
     failing_conn = _InMemoryPostgresConnection(
         state=shared_state,
         fail_on_substring="INSERT INTO campaigns",
-        fail_error_message=(
-            f"fallo simulado usando {FAKE_DB_URL} pwd={FAKE_SECRET_PASSWORD}"
-        ),
+        fail_error_message=(f"fallo simulado usando {FAKE_DB_URL} pwd={FAKE_SECRET_PASSWORD}"),
     )
 
     with pytest.raises(DatabaseLoadError) as exc_info:

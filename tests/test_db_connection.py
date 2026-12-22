@@ -254,9 +254,7 @@ def test_get_connection_closes_cleanly_on_body_exception(
 def test_check_connection_returns_status_database_and_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fake_cursor = _FakeCursor(
-        row=("neondb", "PostgreSQL 16.4 on x86_64-pc-linux-gnu")
-    )
+    fake_cursor = _FakeCursor(row=("neondb", "PostgreSQL 16.4 on x86_64-pc-linux-gnu"))
     fake_conn = _FakeConnection(cursor=fake_cursor)
 
     monkeypatch.setattr(
@@ -281,9 +279,7 @@ def test_connection_and_query_errors_never_leak_password_or_database_url(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def _failing_connect(**kwargs: Any) -> Any:
-        raise RuntimeError(
-            f"auth failed for {FAKE_NEON_URL} with password={FAKE_PASSWORD_RAW}"
-        )
+        raise RuntimeError(f"auth failed for {FAKE_NEON_URL} with password={FAKE_PASSWORD_RAW}")
 
     monkeypatch.setattr(db_connection.pg8000.dbapi, "connect", _failing_connect)
 
@@ -297,9 +293,7 @@ def test_connection_and_query_errors_never_leak_password_or_database_url(
     assert "***" in error_message
 
     failing_cursor = _FakeCursor(
-        execute_error=RuntimeError(
-            f"query error exposing {FAKE_PASSWORD_RAW} and {FAKE_NEON_URL}"
-        )
+        execute_error=RuntimeError(f"query error exposing {FAKE_PASSWORD_RAW} and {FAKE_NEON_URL}")
     )
     fake_conn = _FakeConnection(cursor=failing_cursor)
     monkeypatch.setattr(
@@ -324,9 +318,7 @@ def test_cli_main_prints_only_status_database_and_version(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", FAKE_NEON_URL)
-    fake_conn = _FakeConnection(
-        cursor=_FakeCursor(row=("neondb", "PostgreSQL 16.4 (synthetic)"))
-    )
+    fake_conn = _FakeConnection(cursor=_FakeCursor(row=("neondb", "PostgreSQL 16.4 (synthetic)")))
     monkeypatch.setattr(
         db_connection.pg8000.dbapi,
         "connect",
@@ -359,9 +351,7 @@ def test_cli_main_failure_returns_nonzero_without_leaking_secrets(
     monkeypatch.setenv("DATABASE_URL", FAKE_NEON_URL)
 
     def _failing_connect(**kwargs: Any) -> Any:
-        raise RuntimeError(
-            f"cannot connect using {FAKE_NEON_URL} pwd={FAKE_PASSWORD_RAW}"
-        )
+        raise RuntimeError(f"cannot connect using {FAKE_NEON_URL} pwd={FAKE_PASSWORD_RAW}")
 
     monkeypatch.setattr(db_connection.pg8000.dbapi, "connect", _failing_connect)
 

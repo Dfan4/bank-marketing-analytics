@@ -58,9 +58,7 @@ def _require_columns(df: pd.DataFrame, required: Sequence[str]) -> None:
     """Valida que el DataFrame contenga todas las columnas necesarias."""
     missing = [col for col in required if col not in df.columns]
     if missing:
-        raise ValueError(
-            f"Faltan columnas requeridas en el DataFrame: {', '.join(missing)}."
-        )
+        raise ValueError(f"Faltan columnas requeridas en el DataFrame: {', '.join(missing)}.")
 
 
 def _matches_token(series: pd.Series, token: str) -> pd.Series:
@@ -126,9 +124,7 @@ def compute_conversion_by_series(
     """Calcula volumen de llamadas, conversiones y tasa (%) por segmento."""
     _require_columns(df, (target_col,))
     if len(group_series) != len(df):
-        raise ValueError(
-            "La serie de agrupación debe tener la misma longitud que el DataFrame."
-        )
+        raise ValueError("La serie de agrupación debe tener la misma longitud que el DataFrame.")
 
     if len(df) == 0:
         if include_empty_categories and category_order is not None:
@@ -146,9 +142,7 @@ def compute_conversion_by_series(
 
     aligned_group = group_series.reindex(df.index)
     if category_order is not None:
-        observed_values = [
-            str(val) for val in aligned_group.dropna().unique().tolist()
-        ]
+        observed_values = [str(val) for val in aligned_group.dropna().unique().tolist()]
         ordered_categories = list(category_order) + [
             val for val in observed_values if val not in category_order
         ]
@@ -179,12 +173,8 @@ def compute_conversion_by_series(
     for segment, stats in grouped.iterrows():
         calls = int(stats["calls"])
         conversions = int(stats["conversions"])
-        conversion_rate_pct = (
-            round((conversions / calls) * 100, 4) if calls > 0 else 0.0
-        )
-        calls_share_pct = (
-            round((calls / total_calls) * 100, 4) if total_calls > 0 else 0.0
-        )
+        conversion_rate_pct = round((conversions / calls) * 100, 4) if calls > 0 else 0.0
+        calls_share_pct = round((calls / total_calls) * 100, 4) if total_calls > 0 else 0.0
         rows.append(
             {
                 "segment": str(segment),
@@ -371,9 +361,7 @@ def analyze_ex_post_duration_cost(
             median_seconds = round(float(subset.median()), 2)
             total_hours = round(outcome_seconds / 3600.0, 4)
             hours_share_pct = (
-                round((outcome_seconds / total_seconds) * 100, 4)
-                if total_seconds > 0
-                else 0.0
+                round((outcome_seconds / total_seconds) * 100, 4) if total_seconds > 0 else 0.0
             )
         else:
             mean_seconds = 0.0
@@ -407,9 +395,7 @@ def run_business_eda(df: pd.DataFrame) -> dict[str, Any]:
             "conversion_rate_pct": float(target["conversion_rate_pct"]),
         },
         "quality_checks": {
-            "housing_loan_unknown_intersection": check_housing_loan_unknown_intersection(
-                df
-            ),
+            "housing_loan_unknown_intersection": check_housing_loan_unknown_intersection(df),
         },
         "ex_ante": {
             "by_contact": analyze_conversion_by_contact(df),
@@ -493,9 +479,7 @@ def format_eda_report(
     )
     lines.append(f"  - Coincidencia exacta: {match_label}")
 
-    lines.append(
-        "\n[2] BLOQUE EX-ANTE (Apto para decisión comercial — SIN variable duration)"
-    )
+    lines.append("\n[2] BLOQUE EX-ANTE (Apto para decisión comercial — SIN variable duration)")
     lines.extend(
         _format_segment_table(
             "2.1 Canal de contacto (contact)",
@@ -564,9 +548,7 @@ def format_eda_report(
             f"{stats['total_hours']:>13,.2f} | "
             f"{stats['hours_share_pct']:>7.2f}%"
         )
-    lines.append(
-        f"Total horas invertidas en llamadas: {ex_post['total_duration_hours']:,.2f} h"
-    )
+    lines.append(f"Total horas invertidas en llamadas: {ex_post['total_duration_hours']:,.2f} h")
 
     return "\n".join(lines)
 
@@ -583,10 +565,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--path",
         type=Path,
         default=RAW_DATA_FILE,
-        help=(
-            "Ruta al archivo CSV de entrada "
-            "(por defecto data/raw/bank-additional-full.csv)."
-        ),
+        help=("Ruta al archivo CSV de entrada (por defecto data/raw/bank-additional-full.csv)."),
     )
     return parser
 

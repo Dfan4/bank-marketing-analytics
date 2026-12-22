@@ -64,9 +64,7 @@ class CredentialSanitizingFilter(logging.Filter):
 
     def __init__(self, extra_secrets: Iterable[str | None] = ()) -> None:
         super().__init__()
-        self._extra_secrets: tuple[str, ...] = tuple(
-            secret for secret in extra_secrets if secret
-        )
+        self._extra_secrets: tuple[str, ...] = tuple(secret for secret in extra_secrets if secret)
 
     def filter(self, record: logging.LogRecord) -> bool:
         secrets = _collect_runtime_secrets(self._extra_secrets)
@@ -144,9 +142,7 @@ def configure_logging(
     if cli_handler is None:
         cli_handler = logging.StreamHandler(target_stream)
         setattr(cli_handler, _CLI_HANDLER_ATTR, True)
-        cli_handler.setFormatter(
-            logging.Formatter(fmt=LOG_FORMAT, datefmt=LOG_DATE_FORMAT)
-        )
+        cli_handler.setFormatter(logging.Formatter(fmt=LOG_FORMAT, datefmt=LOG_DATE_FORMAT))
         _ensure_sanitizing_filter(cli_handler)
         logger.addHandler(cli_handler)
     else:

@@ -41,9 +41,7 @@ def isolate_offline_environment(
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
     def _forbid_real_connect(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError(
-            "Prohibido abrir conexiones reales a PostgreSQL en pruebas offline."
-        )
+        raise AssertionError("Prohibido abrir conexiones reales a PostgreSQL en pruebas offline.")
 
     monkeypatch.setattr(pg8000.dbapi, "connect", _forbid_real_connect)
 
@@ -166,9 +164,7 @@ def test_cli_run_aborts_on_corrupt_csv_without_touching_db(
     assert exit_code == EXIT_QUALITY_GATE_ERROR
     assert exit_code != 0
     assert invoked_stages == []
-    assert any(
-        "stage=quality_gates status=failed" in rec.message for rec in caplog.records
-    )
+    assert any("stage=quality_gates status=failed" in rec.message for rec in caplog.records)
 
 
 # =============================================================================
@@ -216,9 +212,7 @@ def test_cli_run_dry_run_has_no_disk_or_db_side_effects(
     assert any("stage=figures status=skipped" in m and "--dry-run" in m for m in messages)
     assert any("stage=db_check status=skipped" in m and "--dry-run" in m for m in messages)
     assert any("stage=db_load status=ok" in m and "mode=dry_run" in m for m in messages)
-    assert any(
-        "stage=db_analytics status=ok" in m and "mode=dry_run" in m for m in messages
-    )
+    assert any("stage=db_analytics status=ok" in m and "mode=dry_run" in m for m in messages)
     assert any("pipeline=ok" in m for m in messages)
 
 
