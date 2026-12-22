@@ -31,35 +31,13 @@ import pandas as pd
 
 from bank_marketing.config import RAW_DATA_FILE, SCHEMA_SQL_FILE
 from bank_marketing.data.audit import (
-    EXPECTED_RAW_COLUMNS,
-    PDAYS_NOT_CONTACTED_VALUE,
     load_raw_data,
     normalize_column_names,
 )
 from bank_marketing.data.quality import (
-    ALLOWED_CONTACT,
-    ALLOWED_DAYS_OF_WEEK,
-    ALLOWED_EDUCATION,
-    ALLOWED_JOBS,
-    ALLOWED_MARITAL,
-    ALLOWED_MONTHS,
-    ALLOWED_POUTCOME,
-    ALLOWED_TARGET_VALUES,
-    ALLOWED_YES_NO_UNKNOWN,
     CATEGORICAL_DOMAINS as _CATEGORICAL_DOMAINS,
-    EXPECTED_NORMALIZED_COLUMNS,
-    INTEGER_COLUMNS as _INTEGER_COLUMNS,
     MACRO_DECIMAL_SCALES,
     MACRO_VALUE_COLUMNS,
-    MAX_PDAYS,
-    MAX_VALID_AGE,
-    MAX_EURIBOR3M,
-    MIN_CAMPAIGN_CONTACTS,
-    MIN_DURATION_SECONDS,
-    MIN_EURIBOR3M,
-    MIN_PDAYS,
-    MIN_PREVIOUS_CONTACTS,
-    MIN_VALID_AGE,
     require_expected_columns as _require_expected_columns,
     validate_and_coerce_integers as _validate_and_coerce_integers,
     validate_and_coerce_macro as _validate_and_coerce_macro,
@@ -391,9 +369,7 @@ def prepare_relational_tables(df: pd.DataFrame) -> PreparedTables:
     normalized = normalize_column_names(df)
     _require_expected_columns(normalized)
 
-    working = normalized.reset_index(drop=True).rename(
-        columns={"default": "credit_default"}
-    )
+    working = normalized.reset_index(drop=True).rename(columns={"default": "credit_default"})
 
     for col in _CATEGORICAL_DOMAINS:
         if working[col].isna().any():
@@ -416,14 +392,11 @@ def prepare_relational_tables(df: pd.DataFrame) -> PreparedTables:
     macro_unique.insert(0, "staging_macro_id", range(1, len(macro_unique) + 1))
 
     macro_lookup = {
-        tuple(row[1:]): int(row[0])
-        for row in macro_unique.itertuples(index=False, name=None)
+        tuple(row[1:]): int(row[0]) for row in macro_unique.itertuples(index=False, name=None)
     }
     staging_macro_ids = [
         macro_lookup[tuple(row)]
-        for row in working.loc[:, list(MACRO_VALUE_COLUMNS)].itertuples(
-            index=False, name=None
-        )
+        for row in working.loc[:, list(MACRO_VALUE_COLUMNS)].itertuples(index=False, name=None)
     ]
 
     clients_df = working.loc[:, list(CLIENT_COLUMNS[1:])].copy()
@@ -480,9 +453,7 @@ def iter_csv_batch_streams(
         writer = csv.writer(text_buffer, lineterminator="\n")
         if has_macro_formatting:
             for row in chunk_df.itertuples(index=False, name=None):
-                writer.writerow(
-                    [_format_cell_value(col, val) for col, val in zip(cols, row)]
-                )
+                writer.writerow([_format_cell_value(col, val) for col, val in zip(cols, row)])
         else:
             writer.writerows(chunk_df.itertuples(index=False, name=None))
 
@@ -662,9 +633,7 @@ def run_load_pipeline(
             "ddl_statements": ddl_statements,
             "batch_size": batch_size,
             "copy_batches": {
-                "macro_indicators": _count_batches(
-                    len(prepared.macro_indicators), batch_size
-                ),
+                "macro_indicators": _count_batches(len(prepared.macro_indicators), batch_size),
                 "clients": _count_batches(len(prepared.clients), batch_size),
                 "campaigns": _count_batches(len(prepared.campaigns), batch_size),
             },
@@ -721,10 +690,7 @@ def format_load_report(summary: dict[str, Any]) -> str:
             f"  - clients (instantánea por registro): {prepared['clients']:,} filas "
             f"({batches['clients']} bloque(s))"
         ),
-        (
-            f"  - campaigns: {prepared['campaigns']:,} filas "
-            f"({batches['campaigns']} bloque(s))"
-        ),
+        (f"  - campaigns: {prepared['campaigns']:,} filas ({batches['campaigns']} bloque(s))"),
     ]
 
     db_counts = summary.get("db_counts")

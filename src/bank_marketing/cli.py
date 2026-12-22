@@ -21,7 +21,6 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 import time
-from typing import Any
 
 from bank_marketing.analysis.eda import format_eda_report, run_business_eda
 from bank_marketing.analysis.visualizations import generate_executive_figures
@@ -72,8 +71,7 @@ def _parse_log_level(value: str) -> str:
     normalized = value.strip().upper()
     if normalized not in CLI_LOG_LEVEL_CHOICES:
         raise argparse.ArgumentTypeError(
-            f"Nivel de log inválido '{value}'. "
-            f"Usa uno de: {', '.join(CLI_LOG_LEVEL_CHOICES)}."
+            f"Nivel de log inválido '{value}'. Usa uno de: {', '.join(CLI_LOG_LEVEL_CHOICES)}."
         )
     return normalized
 
@@ -99,11 +97,7 @@ def _handle_stage_exception(
     """Sanea el error, registra el fallo de etapa y devuelve el exit code determinista."""
     elapsed = time.perf_counter() - started_at
     sanitized = sanitize_exception_message(exc)
-    exit_code = (
-        EXIT_QUALITY_GATE_ERROR
-        if isinstance(exc, DataQualityError)
-        else EXIT_STAGE_ERROR
-    )
+    exit_code = EXIT_QUALITY_GATE_ERROR if isinstance(exc, DataQualityError) else EXIT_STAGE_ERROR
     logger.error(
         "stage=%s status=failed elapsed_s=%.3f exit_code=%d error=%s",
         stage,
@@ -206,9 +200,7 @@ def _execute_run(args: argparse.Namespace) -> int:
             try:
                 health = check_connection(
                     timeout=(
-                        args.timeout
-                        if args.timeout is not None
-                        else DEFAULT_HEALTHCHECK_TIMEOUT
+                        args.timeout if args.timeout is not None else DEFAULT_HEALTHCHECK_TIMEOUT
                     )
                 )
             except Exception as exc:
@@ -469,10 +461,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--input",
         type=Path,
         default=RAW_DATA_FILE,
-        help=(
-            "Ruta al archivo CSV de entrada "
-            "(por defecto data/raw/bank-additional-full.csv)."
-        ),
+        help=("Ruta al archivo CSV de entrada (por defecto data/raw/bank-additional-full.csv)."),
     )
     run_parser.add_argument(
         "--dry-run",

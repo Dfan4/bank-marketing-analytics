@@ -75,9 +75,7 @@ ALLOWED_JOBS: frozenset[str] = frozenset(
         "unknown",
     }
 )
-ALLOWED_MARITAL: frozenset[str] = frozenset(
-    {"divorced", "married", "single", "unknown"}
-)
+ALLOWED_MARITAL: frozenset[str] = frozenset({"divorced", "married", "single", "unknown"})
 ALLOWED_EDUCATION: frozenset[str] = frozenset(
     {
         "basic.4y",
@@ -183,9 +181,7 @@ def validate_input_file(filepath: Path | str) -> Path:
             f"Quality gate fallido (archivo inexistente): no se encontró '{path}'."
         )
     if path.stat().st_size == 0:
-        raise DataQualityError(
-            f"Quality gate fallido (archivo vacío): '{path}' tiene 0 bytes."
-        )
+        raise DataQualityError(f"Quality gate fallido (archivo vacío): '{path}' tiene 0 bytes.")
     return path
 
 
@@ -205,13 +201,9 @@ def validate_and_coerce_integers(df: pd.DataFrame) -> pd.DataFrame:
     for col in INTEGER_COLUMNS:
         numeric = pd.to_numeric(out[col], errors="coerce")
         if numeric.isna().any() or not np.isfinite(numeric).all():
-            raise DataQualityError(
-                f"La columna '{col}' contiene valores nulos o no numéricos."
-            )
+            raise DataQualityError(f"La columna '{col}' contiene valores nulos o no numéricos.")
         if not (numeric % 1 == 0).all():
-            raise DataQualityError(
-                f"La columna '{col}' contiene valores decimales no enteros."
-            )
+            raise DataQualityError(f"La columna '{col}' contiene valores decimales no enteros.")
         out[col] = numeric.astype("int64")
     return out
 
@@ -233,9 +225,7 @@ def validate_and_coerce_macro(df: pd.DataFrame) -> pd.DataFrame:
 def validate_quality_rules(df: pd.DataFrame) -> None:
     """Ejecuta validaciones fail-fast alineadas con los CHECK de ``sql/schema.sql``."""
     if df.empty:
-        raise DataQualityError(
-            "El DataFrame de entrada está vacío; no hay registros para cargar."
-        )
+        raise DataQualityError("El DataFrame de entrada está vacío; no hay registros para cargar.")
 
     if ((df["age"] < MIN_VALID_AGE) | (df["age"] > MAX_VALID_AGE)).any():
         raise DataQualityError(
@@ -258,18 +248,14 @@ def validate_quality_rules(df: pd.DataFrame) -> None:
             f"Valores inválidos en 'duration': deben ser >= {MIN_DURATION_SECONDS}."
         )
     if (df["cons_price_idx"] <= 0).any():
-        raise DataQualityError(
-            "Valores inválidos en 'cons_price_idx': deben ser > 0."
-        )
+        raise DataQualityError("Valores inválidos en 'cons_price_idx': deben ser > 0.")
     if ((df["euribor3m"] < MIN_EURIBOR3M) | (df["euribor3m"] > MAX_EURIBOR3M)).any():
         raise DataQualityError(
             f"Valores inválidos en 'euribor3m': deben estar entre "
             f"{MIN_EURIBOR3M} y {MAX_EURIBOR3M}."
         )
     if (df["nr_employed"] <= 0).any():
-        raise DataQualityError(
-            "Valores inválidos en 'nr_employed': deben ser > 0."
-        )
+        raise DataQualityError("Valores inválidos en 'nr_employed': deben ser > 0.")
 
     for col, allowed in CATEGORICAL_DOMAINS.items():
         actual_col = col
@@ -277,14 +263,10 @@ def validate_quality_rules(df: pd.DataFrame) -> None:
             actual_col = "default"
         series = df[actual_col]
         if series.isna().any():
-            raise DataQualityError(
-                f"La columna '{actual_col}' contiene valores nulos."
-            )
+            raise DataQualityError(f"La columna '{actual_col}' contiene valores nulos.")
         invalid_values = sorted(set(series.unique()) - allowed)
         if invalid_values:
-            raise DataQualityError(
-                f"Valores no permitidos en '{actual_col}': {invalid_values}."
-            )
+            raise DataQualityError(f"Valores no permitidos en '{actual_col}': {invalid_values}.")
 
 
 def _normalize_categoricals_for_validation(df: pd.DataFrame) -> pd.DataFrame:
@@ -385,9 +367,7 @@ def evaluate_quality_gates(
     # 3. Ausencia de nulos reales en campos críticos
     real_nulls = count_real_nulls(normalized)
     null_cols = {
-        col: cnt
-        for col, cnt in real_nulls.items()
-        if col in CRITICAL_NON_NULL_COLUMNS and cnt > 0
+        col: cnt for col, cnt in real_nulls.items() if col in CRITICAL_NON_NULL_COLUMNS and cnt > 0
     }
     if null_cols:
         msg = f"Nulos reales detectados en campos críticos: {null_cols}."
@@ -412,9 +392,7 @@ def evaluate_quality_gates(
     except DataQualityError as exc:
         coercion_ok = False
         blocking_errors.append(str(exc))
-        checks.append(
-            QualityCheckResult("categorical_types", False, "blocking", str(exc))
-        )
+        checks.append(QualityCheckResult("categorical_types", False, "blocking", str(exc)))
 
     if coercion_ok:
         try:
@@ -430,9 +408,7 @@ def evaluate_quality_gates(
         except DataQualityError as exc:
             coercion_ok = False
             blocking_errors.append(str(exc))
-            checks.append(
-                QualityCheckResult("integer_types", False, "blocking", str(exc))
-            )
+            checks.append(QualityCheckResult("integer_types", False, "blocking", str(exc)))
 
     if coercion_ok:
         try:
@@ -448,9 +424,7 @@ def evaluate_quality_gates(
         except DataQualityError as exc:
             coercion_ok = False
             blocking_errors.append(str(exc))
-            checks.append(
-                QualityCheckResult("macro_types", False, "blocking", str(exc))
-            )
+            checks.append(QualityCheckResult("macro_types", False, "blocking", str(exc)))
 
     if coercion_ok:
         try:
@@ -465,9 +439,7 @@ def evaluate_quality_gates(
             )
         except DataQualityError as exc:
             blocking_errors.append(str(exc))
-            checks.append(
-                QualityCheckResult("ranges_and_domains", False, "blocking", str(exc))
-            )
+            checks.append(QualityCheckResult("ranges_and_domains", False, "blocking", str(exc)))
 
     # 5. Métricas y avisos informativos (NO bloqueantes)
     duplicates = computed_audit["exact_duplicates"]
@@ -482,23 +454,17 @@ def evaluate_quality_gates(
         checks.append(QualityCheckResult("exact_duplicates", True, "warning", warn_msg))
     else:
         checks.append(
-            QualityCheckResult(
-                "exact_duplicates", True, "info", "Sin filas duplicadas exactas."
-            )
+            QualityCheckResult("exact_duplicates", True, "info", "Sin filas duplicadas exactas.")
         )
 
     disguised = computed_audit["disguised_nulls"]
     unknown_by_col: dict[str, int] = disguised["unknown_by_column"]
     unknown_total = int(disguised["unknown_total"])
     unknown_pct_by_col = {
-        col: round((cnt / n_rows) * 100.0, 2)
-        for col, cnt in unknown_by_col.items()
-        if cnt > 0
+        col: round((cnt / n_rows) * 100.0, 2) for col, cnt in unknown_by_col.items() if cnt > 0
     }
     if unknown_total > 0:
-        summary_cols = ", ".join(
-            f"{col}={pct:.2f}%" for col, pct in unknown_pct_by_col.items()
-        )
+        summary_cols = ", ".join(f"{col}={pct:.2f}%" for col, pct in unknown_pct_by_col.items())
         warn_msg = (
             f"Valores encubiertos '{UNKNOWN_TOKEN}' presentes ({unknown_total:,} celdas): "
             f"{summary_cols} (preservados explícitamente sin imputación)."
@@ -507,9 +473,7 @@ def evaluate_quality_gates(
         checks.append(QualityCheckResult("unknown_values", True, "warning", warn_msg))
     else:
         checks.append(
-            QualityCheckResult(
-                "unknown_values", True, "info", f"Sin valores '{UNKNOWN_TOKEN}'."
-            )
+            QualityCheckResult("unknown_values", True, "info", f"Sin valores '{UNKNOWN_TOKEN}'.")
         )
 
     pdays_999 = disguised["pdays_999"]
@@ -528,9 +492,7 @@ def evaluate_quality_gates(
         "unknown_total": unknown_total,
         "unknown_pct_by_column": unknown_pct_by_col,
         "pdays_999_pct": float(pdays_999["pct"]),
-        "conversion_rate_pct": float(
-            computed_audit["target_distribution"]["conversion_rate_pct"]
-        ),
+        "conversion_rate_pct": float(computed_audit["target_distribution"]["conversion_rate_pct"]),
     }
 
     return QualityGateReport(
@@ -566,9 +528,7 @@ def run_quality_gates(
         pd.errors.ParserError,
         ValueError,
     ) as exc:
-        raise DataQualityError(
-            f"Quality gate fallido al cargar '{path}': {exc}"
-        ) from None
+        raise DataQualityError(f"Quality gate fallido al cargar '{path}': {exc}") from None
 
     normalized_df = normalize_column_names(raw_df)
     audit = run_quality_audit(normalized_df)

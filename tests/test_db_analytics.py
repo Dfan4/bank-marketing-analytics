@@ -14,9 +14,9 @@ import pytest
 from bank_marketing.config import BUSINESS_QUERIES_SQL_FILE
 import bank_marketing.db.analytics as db_analytics
 from bank_marketing.db.analytics import (
+    EX_POST_BLOCK_NUMBER,
     BusinessQuery,
     DatabaseAnalyticsError,
-    EX_POST_BLOCK_NUMBER,
     ReadOnlyQueryValidationError,
     execute_business_queries,
     format_analytics_report,
@@ -47,9 +47,7 @@ def isolate_offline_environment(
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
     def _forbid_real_connect(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError(
-            "Prohibido abrir conexiones reales a PostgreSQL en pruebas offline."
-        )
+        raise AssertionError("Prohibido abrir conexiones reales a PostgreSQL en pruebas offline.")
 
     monkeypatch.setattr(pg8000.dbapi, "connect", _forbid_real_connect)
 
@@ -612,9 +610,7 @@ def test_run_analytics_pipeline_execute_mode_uses_get_connection_without_commit(
 def test_execute_business_queries_sanitizes_credentials_on_driver_error() -> None:
     """Si el driver falla exponiendo URL o contraseña, el error se sanea y no hay commit."""
     catalog = load_and_validate_catalog(BUSINESS_QUERIES_SQL_FILE)
-    leaky_error = (
-        f"Falló consulta en {FAKE_DB_URL} con clave {FAKE_SECRET_PASSWORD}"
-    )
+    leaky_error = f"Falló consulta en {FAKE_DB_URL} con clave {FAKE_SECRET_PASSWORD}"
     fake_conn = _InMemoryAnalyticsConnection(
         fail_on_substring="is_housing_loan_unknown",
         fail_error_message=leaky_error,

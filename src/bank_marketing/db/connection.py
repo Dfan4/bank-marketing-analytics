@@ -100,9 +100,7 @@ def get_database_url(
 def parse_database_url(database_url: str) -> DatabaseConnectionParams:
     """Valida y extrae los parámetros de conexión desde una URL PostgreSQL."""
     if not isinstance(database_url, str) or not database_url.strip():
-        raise DatabaseConfigError(
-            f"{DATABASE_URL_ENV_VAR} debe ser una cadena no vacía."
-        )
+        raise DatabaseConfigError(f"{DATABASE_URL_ENV_VAR} debe ser una cadena no vacía.")
 
     raw_url = database_url.strip()
     try:
@@ -125,14 +123,12 @@ def parse_database_url(database_url: str) -> DatabaseConnectionParams:
         port = parsed.port if parsed.port is not None else DEFAULT_PORT
     except ValueError:
         raise DatabaseConfigError(
-            f"Puerto inválido en {DATABASE_URL_ENV_VAR}: "
-            "debe ser un número entero entre 1 y 65535."
+            f"Puerto inválido en {DATABASE_URL_ENV_VAR}: debe ser un número entero entre 1 y 65535."
         ) from None
 
     if not (1 <= port <= 65535):
         raise DatabaseConfigError(
-            f"Puerto inválido en {DATABASE_URL_ENV_VAR}: "
-            "debe estar comprendido entre 1 y 65535."
+            f"Puerto inválido en {DATABASE_URL_ENV_VAR}: debe estar comprendido entre 1 y 65535."
         )
 
     if parsed.username is None:
@@ -146,8 +142,7 @@ def parse_database_url(database_url: str) -> DatabaseConnectionParams:
     raw_path = parsed.path.lstrip("/")
     if not raw_path or "/" in raw_path:
         raise DatabaseConfigError(
-            f"Falta el nombre de la base de datos en {DATABASE_URL_ENV_VAR} "
-            "o la ruta es inválida."
+            f"Falta el nombre de la base de datos en {DATABASE_URL_ENV_VAR} o la ruta es inválida."
         )
     database = unquote(raw_path).strip()
     if not database:
@@ -160,9 +155,7 @@ def parse_database_url(database_url: str) -> DatabaseConnectionParams:
     sslmode_values = query_params.get("sslmode")
     sslmode = sslmode_values[-1].strip().lower() if sslmode_values else DEFAULT_SSLMODE
     if sslmode not in SUPPORTED_SSLMODES:
-        raise DatabaseConfigError(
-            f"Parámetro 'sslmode' no soportado en {DATABASE_URL_ENV_VAR}."
-        )
+        raise DatabaseConfigError(f"Parámetro 'sslmode' no soportado en {DATABASE_URL_ENV_VAR}.")
 
     timeout: float | None = None
     timeout_values = query_params.get("connect_timeout")

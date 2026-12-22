@@ -1,0 +1,19 @@
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/bank_marketing/analysis/visualizations.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+force-sort-within-sections = true
+known-first-party = ["bank_marketing"]
+
+[tool.ruff.format]
+line-ending = "auto"

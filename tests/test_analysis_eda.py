@@ -295,9 +295,7 @@ def test_campaign_buckets_and_fatigue_analysis(synthetic_df: pd.DataFrame) -> No
 
 
 def test_euribor_buckets_and_macro_analysis(synthetic_df: pd.DataFrame) -> None:
-    buckets = assign_euribor_buckets(
-        pd.Series([0.65, 0.999, 1.0, 1.999, 2.0, 3.999, 4.0, 5.0])
-    )
+    buckets = assign_euribor_buckets(pd.Series([0.65, 0.999, 1.0, 1.999, 2.0, 3.999, 4.0, 5.0]))
     assert list(buckets.astype(str)) == [
         "< 1%",
         "< 1%",
@@ -415,7 +413,9 @@ def test_cli_main_and_report_format_with_synthetic_csv(
     output = capsys.readouterr().out
 
     assert exit_code == 0
-    assert "Resumen global: 8 llamadas | 4 conversiones (yes) | Tasa de conversión: 50.00%" in output
+    assert (
+        "Resumen global: 8 llamadas | 4 conversiones (yes) | Tasa de conversión: 50.00%" in output
+    )
     assert "VERIFICACIÓN DE CALIDAD CRUZADA" in output
     assert "Coincidencia exacta: SÍ (intersección exacta)" in output
     assert "BLOQUE EX-ANTE" in output

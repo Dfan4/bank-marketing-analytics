@@ -123,9 +123,7 @@ def sample_raw_df() -> pd.DataFrame:
     return pd.DataFrame(rows, columns=EXPECTED_RAW_COLUMNS)
 
 
-def test_load_raw_data_valid_csv(
-    tmp_path: Path, sample_raw_df: pd.DataFrame
-) -> None:
+def test_load_raw_data_valid_csv(tmp_path: Path, sample_raw_df: pd.DataFrame) -> None:
     csv_path = tmp_path / "synthetic_bank.csv"
     sample_raw_df.to_csv(csv_path, sep=";", index=False)
 

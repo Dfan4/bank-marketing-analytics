@@ -118,12 +118,7 @@ def count_unknown_values(
             or pd.api.types.is_object_dtype(series)
             or isinstance(series.dtype, pd.CategoricalDtype)
         ):
-            matches = (
-                series.astype("string")
-                .str.strip()
-                .str.lower()
-                .eq(normalized_token)
-            )
+            matches = series.astype("string").str.strip().str.lower().eq(normalized_token)
             unknown_counts[str(col)] = int(matches.sum())
         else:
             unknown_counts[str(col)] = 0
@@ -156,8 +151,7 @@ def compute_target_distribution(
 
     n_rows = len(df)
     counts = {
-        str(label): int(count)
-        for label, count in df[target_col].value_counts(dropna=False).items()
+        str(label): int(count) for label, count in df[target_col].value_counts(dropna=False).items()
     }
     positive_count = int((df[target_col] == positive_label).sum())
     conversion_rate = round(positive_count / n_rows, 6) if n_rows > 0 else 0.0
@@ -213,14 +207,10 @@ def format_audit_report(
     if source_path is not None:
         lines.append(f"Fuente: {source_path}")
     lines.append(f"Dimensiones: {rows:,} filas x {cols} columnas")
-    lines.append(
-        f"Duplicados exactos: {duplicates['count']:,} ({duplicates['pct']:.2f}%)"
-    )
+    lines.append(f"Duplicados exactos: {duplicates['count']:,} ({duplicates['pct']:.2f}%)")
 
     lines.append(f"\nNulos reales (NaN) - Total: {real_nulls['total']:,}")
-    non_zero_nulls = {
-        col: cnt for col, cnt in real_nulls["by_column"].items() if cnt > 0
-    }
+    non_zero_nulls = {col: cnt for col, cnt in real_nulls["by_column"].items() if cnt > 0}
     if non_zero_nulls:
         for col, cnt in non_zero_nulls.items():
             pct = (cnt / rows * 100) if rows > 0 else 0.0
@@ -232,9 +222,7 @@ def format_audit_report(
         f"\nNulos encubiertos ('{UNKNOWN_TOKEN}') - Total: {disguised_nulls['unknown_total']:,}"
     )
     non_zero_unknowns = {
-        col: cnt
-        for col, cnt in disguised_nulls["unknown_by_column"].items()
-        if cnt > 0
+        col: cnt for col, cnt in disguised_nulls["unknown_by_column"].items() if cnt > 0
     }
     if non_zero_unknowns:
         for col, cnt in non_zero_unknowns.items():
