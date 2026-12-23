@@ -411,6 +411,12 @@ def test_cli_individual_subcommands_offline(
     out_analytics = capsys.readouterr().out
     assert "SIMULACIÓN LOCAL (dry-run)" in out_analytics
 
+    assert main(["db-views", "--dry-run"]) == EXIT_OK
+    out_views = capsys.readouterr().out
+    assert "Capa Semántica BI (PostgreSQL): SIMULACIÓN LOCAL (dry-run)" in out_views
+    assert "vw_dim_clients" in out_views
+    assert "vw_fact_campaigns" in out_views
+
     assert main(["stats", "--input", str(csv_path)]) == EXIT_OK
     out_stats = capsys.readouterr().out
     assert "Estadística Inferencial EX-ANTE" in out_stats
@@ -464,3 +470,10 @@ def test_cli_stats_and_segment_fail_fast_on_corrupt_csv(tmp_path: Path) -> None:
         )
         == EXIT_QUALITY_GATE_ERROR
     )
+
+
+def test_cli_db_views_rejects_destructive_sql_offline(tmp_path: Path) -> None:
+    bad_views_sql = tmp_path / "bad_bi_views.sql"
+    bad_views_sql.write_text("DROP TABLE campaigns;\n", encoding="utf-8")
+
+    assert main(["db-views", "--sql-file", str(bad_views_sql), "--dry-run"]) == EXIT_STAGE_ERROR

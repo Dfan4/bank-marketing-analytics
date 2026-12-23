@@ -38,6 +38,7 @@ from bank_marketing.analysis.visualizations import (
     plot_ex_ante_pca_projection,
 )
 from bank_marketing.config import (
+    BI_VIEWS_SQL_FILE,
     BUSINESS_QUERIES_SQL_FILE,
     FIGURE_EX_ANTE_PCA,
     FIGURE_EX_ANTE_SEGMENTATION,
@@ -65,6 +66,10 @@ from bank_marketing.db.loader import (
     DEFAULT_BATCH_SIZE,
     format_load_report,
     run_load_pipeline,
+)
+from bank_marketing.db.views import (
+    format_views_report,
+    run_views_pipeline,
 )
 from bank_marketing.logging_utils import (
     configure_logging,
@@ -500,6 +505,32 @@ def _execute_db_analytics(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _execute_db_views(args: argparse.Namespace) -> int:
+    stage_start = time.perf_counter()
+    logger.info(
+        "stage=db_views status=start sql_file=%s dry_run=%s",
+        args.sql_file,
+        args.dry_run,
+    )
+    try:
+        summary = run_views_pipeline(
+            sql_path=args.sql_file,
+            dry_run=args.dry_run,
+            timeout=args.timeout,
+        )
+    except Exception as exc:
+        return _handle_stage_exception("db_views", exc, stage_start)
+
+    print(format_views_report(summary))
+    logger.info(
+        "stage=db_views status=ok elapsed_s=%.3f mode=%s views=%d",
+        time.perf_counter() - stage_start,
+        summary.get("mode", "unknown"),
+        len(summary.get("views", ())),
+    )
+    return EXIT_OK
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     """Construye el parser CLI unificado para ``python -m bank_marketing.cli``."""
     common_log_parser = argparse.ArgumentParser(add_help=False)
@@ -778,6 +809,33 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Tiempo máximo de espera en segundos para la conexión.",
     )
     db_analytics_parser.set_defaults(handler=_execute_db_analytics)
+
+    db_views_parser = subparsers.add_parser(
+        "db-views",
+        parents=[common_log_parser],
+        help=(
+            "Valida offline y despliega de forma atómica las vistas semánticas "
+            "BI en modelo en estrella sobre PostgreSQL (Neon)."
+        ),
+    )
+    db_views_parser.add_argument(
+        "--sql-file",
+        type=Path,
+        default=BI_VIEWS_SQL_FILE,
+        help="Ruta al script de vistas BI SQL (por defecto sql/bi_views.sql).",
+    )
+    db_views_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Valida vistas BI offline sin leer .env ni conectar a PostgreSQL.",
+    )
+    db_views_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help="Tiempo máximo de espera en segundos para la conexión.",
+    )
+    db_views_parser.set_defaults(handler=_execute_db_views)
 
     return parser
 

@@ -18,6 +18,7 @@ FIGURES_DIR = REPORTS_DIR / "figures"
 SQL_DIR = PROJECT_ROOT / "sql"
 SCHEMA_SQL_FILE = SQL_DIR / "schema.sql"
 BUSINESS_QUERIES_SQL_FILE = SQL_DIR / "business_queries.sql"
+BI_VIEWS_SQL_FILE = SQL_DIR / "bi_views.sql"
 
 FIGURE_EX_ANTE_CHANNEL_FATIGUE = "01_ex_ante_channel_and_fatigue.png"
 FIGURE_EX_ANTE_MACRO_RISK = "02_ex_ante_macro_and_risk.png"
