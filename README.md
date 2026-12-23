@@ -291,9 +291,9 @@ $env:PYTHONPATH="src"; python -m bank_marketing.cli run --dry-run
 | :---: | --- |
 | `0` | Pipeline completado sin errores bloqueantes. |
 | `1` | Fallo operativo o de infraestructura (p. ej. timeout o caída temporal de Neon DB); susceptible de reintento automático. |
+| `2` | Fallo  de semántica por errores de uso de la CLI. |
 | `3` | Fallo de *quality gate* en los datos (esquema, nulos, rangos o dominio inválido); corte *fail-fast* sin reintentar hasta corregir el origen. |
 
-Nota: el código `2` queda reservado por `argparse` para errores de uso de CLI.
 
 ### 5.4 Ejecución por módulos individuales (opcional)
 
