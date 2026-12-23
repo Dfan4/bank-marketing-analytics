@@ -35,6 +35,10 @@ flowchart LR
     SQL["sql/business_queries.sql (5 bloques, 9 consultas)"] --> ANALYTICS["analytics.py (solo lectura, sin commit)"]
     DB --> ANALYTICS
     ANALYTICS --> REPORT["Informe ejecutivo reconciliado con Pandas"]
+    VIEWS_SQL["sql/bi_views.sql (esquema estrella, 4 vistas)"] --> VIEWS["views.py (despliegue atómico e idempotente)"]
+    DB --> VIEWS
+    VIEWS --> STAR[("Capa semántica Neon: vw_dim_clients | vw_dim_macro | vw_fact_campaigns | vw_bi_kpi_reconciliation")]
+    STAR --> PBI["Power BI Desktop (modo Import, medidas DAX EX-ANTE / EX-POST)"]
 ```
 
 La arquitectura separa de forma estricta la exploración analítica local, la persistencia relacional y el consumo de negocio:
@@ -51,13 +55,16 @@ La arquitectura separa de forma estricta la exploración analítica local, la pe
    - Ejecuta el DDL de `sql/schema.sql` sentencia por sentencia (19 sentencias), crea tablas temporales `ON COMMIT DROP`, transfiere datos en bloques de 5.000 filas mediante `COPY ... FROM STDIN WITH (FORMAT csv, ENCODING 'UTF8')` sobre `io.BytesIO` con `pg8000`, y consolida vía `INSERT ... ON CONFLICT` en una única transacción atómica (cero duplicados en re-ejecuciones y `rollback` automático ante fallos).
 4. **Capa analítica SQL de solo lectura — `sql/business_queries.sql` + `src/bank_marketing/db/analytics.py`:**
    - Catálogo versionado de **5 bloques y 9 consultas SQL** de solo lectura (`SELECT`/`WITH`) ejecutadas sin `conn.commit()`, con aritmética `NUMERIC` explícita (`NULLIF`, `ROUND`) y **reconciliación exacta al decimal** frente a los KPIs de Pandas.
+5. **Capa semántica BI y cuadro de mando — `sql/bi_views.sql` + `src/bank_marketing/db/views.py` → Power BI Desktop:**
+   - Despliega de forma atómica e idempotente (`CREATE OR REPLACE VIEW`) en Neon PostgreSQL un esquema estrella formado por `vw_dim_clients`, `vw_dim_macro`, `vw_fact_campaigns` y la vista de control desconectada `vw_bi_kpi_reconciliation`.
+   - Alimenta a **Power BI Desktop en modo *Import*** (`docs/powerbi/bank_marketing_analytics.pbix`) con relaciones unidireccionales y **medidas DAX estrictamente separadas en bloques EX-ANTE y EX-POST**, reconciliadas al decimal con Python y SQL.
 
 ### Estructura del repositorio
 
 ```text
 bank-marketing-analytics/
 ├── .env.example                                    # Plantilla pública de DATABASE_URL (sin secretos)
-├── .gitignore                                      # Bloquea .env, data/raw/* y data/processed/*; versiona reports/figures/*.png
+├── .gitignore                                      # Bloquea .env, desktop.ini, data/raw/* y data/processed/*; versiona reports/figures/*.png y docs/powerbi/*.png
 ├── pytest.ini                                      # Configuración pytest (pythonpath = src, testpaths = tests)
 ├── README.md                                       # Documentación ejecutiva y técnica del proyecto
 ├── requirements.txt                                # Dependencias (pandas, numpy, matplotlib, seaborn, dotenv, pg8000, pytest)
@@ -66,6 +73,12 @@ bank-marketing-analytics/
 │   │   └── .gitkeep                                # Ubicación local de bank-additional-full.csv (excluido de Git)
 │   └── processed/
 │       └── .gitkeep                                # Salidas procesadas locales (excluidas de Git)
+├── docs/
+│   └── powerbi/
+│       ├── bank_marketing_analytics.pbix           # Cuadro de mando Power BI Desktop (modo Import)
+│       ├── model_and_dax.md                        # Guía de conexión Neon, modelo en estrella y catálogo DAX
+│       ├── page_01_estrategia_ex_ante.png          # Captura Página 1: 01. Estrategia Ex-Ante
+│       └── page_02_coste_ex_post_crm.png           # Captura Página 2: 02. Coste Ex-Post y CRM
 ├── reports/
 │   └── figures/
 │       ├── .gitkeep
@@ -74,7 +87,8 @@ bank-marketing-analytics/
 │       └── 03_ex_post_call_duration_cost.png       # Gráfico ejecutivo 3: coste operativo de call center (EX-POST)
 ├── sql/
 │   ├── schema.sql                                  # DDL PostgreSQL/Neon (3 tablas, CHECK, índices y COMMENT ON)
-│   └── business_queries.sql                        # Catálogo SQL de solo lectura (5 bloques, 9 consultas de negocio)
+│   ├── business_queries.sql                        # Catálogo SQL de solo lectura (5 bloques, 9 consultas de negocio)
+│   └── bi_views.sql                                # Capa semántica BI en esquema estrella (4 vistas CREATE OR REPLACE VIEW)
 ├── src/
 │   └── bank_marketing/
 │       ├── __init__.py                             # Metadatos del paquete (__version__ = "0.1.0")
@@ -93,7 +107,8 @@ bank-marketing-analytics/
 │           ├── __init__.py
 │           ├── connection.py                       # Conexión segura pg8000/TLS, diagnóstico y saneamiento de errores
 │           ├── loader.py                           # Preparación relacional y carga atómica COPY + ON CONFLICT (--dry-run)
-│           └── analytics.py                        # Validador SQL solo lectura, control anti-leakage y runner (--dry-run)
+│           ├── analytics.py                        # Validador SQL solo lectura, control anti-leakage y runner (--dry-run)
+│           └── views.py                            # Validador offline y despliegue atómico de vistas BI (--dry-run)
 └── tests/
     ├── __init__.py
     ├── test_smoke.py                               # Verificación base del paquete y estructura de directorios
@@ -104,6 +119,7 @@ bank-marketing-analytics/
     ├── test_db_connection.py                       # Pruebas offline de parseo URL, TLS y saneamiento de credenciales
     ├── test_db_loader.py                           # Pruebas offline de DDL, COPY por bloques, idempotencia y rollback
     ├── test_db_analytics.py                        # Pruebas offline del validador solo lectura y bloqueo anti-leakage
+    ├── test_db_views.py                            # Pruebas offline de validación y despliegue atómico de vistas BI
     └── test_cli.py                                 # Pruebas offline del orquestador CLI, flags, exit codes y logging
 ```
 
@@ -206,6 +222,31 @@ El cruce relacional de las 3 tablas (`campaigns × clients × macro_indicators`,
    - **Acción:** eliminar barridos masivos indiscriminados en el **48,2 % del volumen** (48,19 %; 19.850 llamadas) correspondiente a clientes sin contacto previo en entornos de **Euríbor ≥ 4 %**, que solo convierten entre el **4,11 %** (teléfono fijo) y el **5,95 %** (móvil), así como frenar la marcación en `credit_default = 'unknown'` con Euríbor ≥ 4 % (3,51 %–5,44 %) y cortar el tramo de **6+ intentos** (**5,49 %**).
    - **Trade-off:** en ciclos de tipos altos donde el banco siga necesitando liquidez, sustituir la marcación masiva por canales digitales de bajo coste, mejora de la oferta de tipo del depósito y filtros estrictos de vinculación antes de consumir horas de *call center*.
 
+### 4.5 Capa BI ejecutiva (PostgreSQL / Neon → Power BI)
+
+Para trasladar el análisis a consumo recurrente por negocio sin duplicar lógica en el cliente de BI, se ha desplegado una **capa semántica en esquema estrella** en Neon PostgreSQL (`sql/bi_views.sql`) conectada a Power BI Desktop en modo *Import* ([`docs/powerbi/bank_marketing_analytics.pbix`](docs/powerbi/bank_marketing_analytics.pbix)). La especificación completa de conexión TLS, relaciones unidireccionales (`vw_dim_macro` y `vw_dim_clients` filtrando a `vw_fact_campaigns`, más `vw_bi_kpi_reconciliation` desconectada), ordenación semántica (`*_order`) y las 10 medidas DAX organizadas en 3 carpetas de gobierno está documentada en [`docs/powerbi/model_and_dax.md`](docs/powerbi/model_and_dax.md).
+
+**Reconciliación auditable (Python ↔ SQL `vw_bi_kpi_reconciliation` ↔ DAX):**
+
+| KPI de control | Valor reconciliado | Naturaleza de gobierno |
+| :--- | :---: | :--- |
+| Total llamadas (`Total Llamadas`) | **41.188** | Ex-Ante |
+| Contrataciones (`Contrataciones`) | **4.640** | Ex-Ante |
+| Tasa de conversión global (`Tasa Conversión %`) | **11,27 %** | Ex-Ante |
+| Horas de *call center* (`Horas Call Center (Ex-Post)`) | **2.955,1 h** | Ex-Post (solo capacidad) |
+| Horas sin conversión (`Horas Sin Conversión (Ex-Post)` / `% Horas Sin Conversión (Ex-Post)`) | **2.242,1 h / 75,87 %** | Ex-Post (solo capacidad) |
+| Brecha CRM hipoteca/préstamo (`% Brecha CRM Hipoteca/Préstamo`) | **2,40 %** | Calidad CRM |
+
+#### Página 1 — `01. Estrategia Ex-Ante`
+Priorización comercial estrictamente libre de *data leakage*: combina segmentadores por régimen de Euríbor, canal e historial de impago con análisis de fatiga comercial por tramo de intentos, ciclo macroeconómico y matriz de priorización ordenada por tasa de conversión y *lift*.
+
+![Dashboard Power BI - Estrategia Ex-Ante](docs/powerbi/page_01_estrategia_ex_ante.png)
+
+#### Página 2 — `02. Coste Ex-Post y CRM`
+Aislamiento deliberado para control operativo del *call center* y gobierno del dato: cuantifica las **2.242,1 horas** consumidas en llamadas sin contratación por tramo de fatiga y régimen de Euríbor/canal, junto con la auditoría de riesgo en `credit_default = unknown` y la brecha estructural del **2,40 %** en tenencia de hipoteca/préstamo.
+
+![Dashboard Power BI - Coste Ex-Post y CRM](docs/powerbi/page_02_coste_ex_post_crm.png)
+
 ---
 
 ## 5. Instalación, configuración y ejecución paso a paso
@@ -267,12 +308,18 @@ PYTHONPATH=src python -m bank_marketing.cli run --dry-run
 
 # Solo flujo local omitiendo PostgreSQL (con nivel de detalle DEBUG)
 PYTHONPATH=src python -m bank_marketing.cli run --skip-db --log-level DEBUG
+
+# Validación offline y despliegue atómico de vistas semánticas BI (sql/bi_views.sql)
+PYTHONPATH=src python -m bank_marketing.cli db-views --dry-run
+PYTHONPATH=src python -m bank_marketing.cli db-views
 ```
 
 En Windows (PowerShell):
 
 ```powershell
 $env:PYTHONPATH="src"; python -m bank_marketing.cli run --dry-run
+$env:PYTHONPATH="src"; python -m bank_marketing.cli db-views --dry-run
+$env:PYTHONPATH="src"; python -m bank_marketing.cli db-views
 ```
 
 **Flags principales de `cli run`:**
@@ -308,8 +355,10 @@ PYTHONPATH=src python -m bank_marketing.analysis.visualizations
 # Validación sin conexión (--dry-run) y ejecución directa contra PostgreSQL / Neon
 PYTHONPATH=src python -m bank_marketing.db.loader --dry-run
 PYTHONPATH=src python -m bank_marketing.db.analytics --dry-run
+PYTHONPATH=src python -m bank_marketing.db.views --dry-run
 PYTHONPATH=src python -m bank_marketing.db.connection
 PYTHONPATH=src python -m bank_marketing.db.loader
+PYTHONPATH=src python -m bank_marketing.db.views
 PYTHONPATH=src python -m bank_marketing.db.analytics --block 4
 ```
 
@@ -336,5 +385,6 @@ python -m pytest -v
 
 ### Evolución prevista
 
-- **Pipeline automatizado de extremo a extremo:** encapsular la ejecución secuencial (auditoría de calidad -> carga idempotente en PostgreSQL -> validación y reconciliación SQL -> regeneración de entregables visuales y alertas de calidad) bajo un orquestador programado con controles de frescura y deriva de datos (*data drift*).
+- **Capa semántica SQL y dashboard Power BI (completado — ver sección 4.5):** desplegadas las 4 vistas en esquema estrella (`sql/bi_views.sql`) y el informe ejecutivo en Power BI Desktop (`docs/powerbi/bank_marketing_analytics.pbix`) con reconciliación auditable Python ↔ SQL ↔ DAX.
+- **Pipeline automatizado de extremo a extremo y *closed-loop BI*:** encapsular la ejecución programada (`audit` → `db-load` → `db-views` → `db-analytics`) con controles de frescura y deriva de datos (*data drift*), conectando refrescos automáticos en Power BI Service y flujos de alertas/acción comercial mediante Power Automate y Power Apps (ver [`docs/powerbi/model_and_dax.md`](docs/powerbi/model_and_dax.md)).
 - **Capa de economía unitaria y *scoring* ex-ante gobernado:** incorporar tablas parametrizadas de importe medio de depósito, margen financiero por plazo y coste por hora de agente para optimizar directamente por margen neto esperado, complementando las reglas por oleadas con modelos predictivos estrictamente ex-ante (con exclusión verificada de `duration` en entrenamiento e inferencia).

@@ -64,3 +64,7 @@ logs/
 *.swp
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# Capturas del dashboard BI (versionadas explícitamente)
+!docs/powerbi/*.png
